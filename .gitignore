@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment & secrets
+.env
+*.env.local
+
+# Cache & logs
+cache.json
+*.log
+
+# Rules, assistant configurations & starter templates
+.agent/
+.cursor/
+.cursorrules
+.clinerules
+.windsurfrules
+.github/
+CLAUDE.md
+agents/
+prd.md
+techstack.md
+design.md
+rules.md
+AGENTS.md
+REFERENCES.md

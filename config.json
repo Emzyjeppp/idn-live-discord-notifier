@@ -1,0 +1,8 @@
+{
+  "targetStreamers": [
+    "jkt48_carissa",
+    "jkt48_lana"
+  ],
+  "pollIntervalSeconds": 60,
+  "mentionRole": ""
+}

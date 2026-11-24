@@ -1,0 +1,27 @@
+{
+  "name": "idn-live-discord-notifier",
+  "version": "1.0.0",
+  "description": "Discord Webhook Notifier for IDN Live streams",
+  "main": "src/index.ts",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "start": "tsx src/index.ts",
+    "check": "tsc --noEmit",
+    "test:once": "tsx src/test-once.ts"
+  },
+  "keywords": [
+    "idn-live",
+    "discord-notifier",
+    "webhook"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "dotenv": "^16.4.7",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
