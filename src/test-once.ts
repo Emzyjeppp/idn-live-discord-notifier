@@ -1,5 +1,6 @@
 import { loadConfig } from "./config.js";
 import { NotifierCoordinator } from "./services/notifier.js";
+import { TrackerStorage } from "./services/storage.js";
 
 async function testOnce() {
   console.log("[Test] Memulai pengujian satu siklus (single-run test)...");
@@ -7,12 +8,19 @@ async function testOnce() {
   console.log("[Test] Config dimuat:", {
     hasWebhook: Boolean(config.webhookUrl),
     pollInterval: config.pollIntervalSeconds,
-    targetStreamers: config.targetStreamers
+    targetStreamers: config.targetStreamers,
+    notifyOnEnd: config.notifyOnEnd,
+    dbPath: config.dbPath
   });
 
-  const coordinator = new NotifierCoordinator();
-  await coordinator.check(config);
-  console.log("[Test] Siklus pemeriksaan selesai dengan sukses.");
+  const storage = new TrackerStorage(config.dbPath);
+  try {
+    const coordinator = new NotifierCoordinator(storage);
+    await coordinator.check(config);
+    console.log("[Test] Siklus pemeriksaan selesai dengan sukses.");
+  } finally {
+    storage.close();
+  }
 }
 
 testOnce().catch((err) => {

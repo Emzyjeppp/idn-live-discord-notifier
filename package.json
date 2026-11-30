@@ -4,11 +4,15 @@
   "description": "Discord Webhook Notifier for IDN Live streams",
   "main": "src/index.ts",
   "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsc",
     "start": "tsx src/index.ts",
     "check": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
     "test:once": "tsx src/test-once.ts"
   },
   "keywords": [

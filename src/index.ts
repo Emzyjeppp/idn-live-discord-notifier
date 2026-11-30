@@ -1,16 +1,18 @@
 import { loadConfig } from "./config.js";
+import { startDashboardServer } from "./services/dashboard.js";
 import { NotifierCoordinator } from "./services/notifier.js";
+import { TrackerStorage } from "./services/storage.js";
 
 async function main() {
   console.log("==========================================");
-  console.log("IDN Live Discord Notifier");
+  console.log("IDN Live Discord Notifier & Analytics");
   console.log("==========================================");
 
   const config = loadConfig();
 
   if (!config.webhookUrl) {
     console.warn("[Peringatan] DISCORD_WEBHOOK_URL belum diatur di file .env");
-    console.warn("Bot akan tetap memantau siaran, namun pengiriman webhook Discord tidak dapat dijalankan sampai URL diisi.");
+    console.warn("Bot akan tetap memantau dan merekam data, namun pengiriman webhook Discord disimulasikan di log.");
   } else {
     console.log("[Info] Discord Webhook URL terdeteksi.");
   }
@@ -18,26 +20,30 @@ async function main() {
   if (config.targetStreamers.length > 0) {
     console.log(`[Info] Memantau ${config.targetStreamers.length} target streamer:`, config.targetStreamers.join(", "));
   } else {
-    console.log("[Info] Mode pantau semua: Bot akan mengirimkan notifikasi untuk semua siaran aktif di IDN Live.");
+    console.log("[Info] Mode pantau semua: Bot akan memantau semua siaran aktif di IDN Live.");
   }
 
-  console.log(`[Info] Interval pemeriksaan: setiap ${config.pollIntervalSeconds} detik.`);
+  console.log(`[Info] Interval polling: ${config.pollIntervalSeconds} detik | Notifikasi end-live: ${config.notifyOnEnd ? "aktif" : "nonaktif"}.`);
+  console.log(`[Info] SQLite tracker database: ${config.dbPath}`);
 
-  const coordinator = new NotifierCoordinator();
+  const storage = new TrackerStorage(config.dbPath);
+  const coordinator = new NotifierCoordinator(storage);
+  const dashboardServer = config.dashboardEnabled ? startDashboardServer(storage, config) : null;
 
-  // Jalankan pemeriksaan pertama saat mulai
   console.log("[Info] Memulai pemeriksaan awal...");
   await coordinator.check(config);
 
-  // Jadwalkan polling interval
   const interval = setInterval(() => {
     coordinator.check(config);
   }, config.pollIntervalSeconds * 1000);
 
-  // Tangani graceful shutdown
   const shutdown = () => {
-    console.log("\n[Info] Menerima sinyal berhenti, menghentikan polling loop...");
+    console.log("\n[Info] Menerima sinyal berhenti, menutup layanan...");
     clearInterval(interval);
+    if (dashboardServer) {
+      dashboardServer.close();
+    }
+    storage.close();
     process.exit(0);
   };
 

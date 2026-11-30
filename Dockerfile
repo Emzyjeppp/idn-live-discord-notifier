@@ -1,13 +1,15 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
+ENV DASHBOARD_HOST=0.0.0.0
+
 COPY package*.json tsconfig.json ./
-RUN npm install
+RUN npm ci
 
 COPY src/ ./src/
 COPY config.json ./
 
 RUN npm run build
 
-CMD ["npm", "start"]
+CMD ["node", "dist/index.js"]

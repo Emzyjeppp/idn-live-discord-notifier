@@ -8,8 +8,12 @@ dist/
 .env
 *.env.local
 
-# Cache & logs
+# Cache, database & logs
 cache.json
+data/
+*.db
+*.db-wal
+*.db-shm
 *.log
 
 # Rules, assistant configurations & starter templates
