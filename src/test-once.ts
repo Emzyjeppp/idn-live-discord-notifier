@@ -14,11 +14,12 @@ async function testOnce() {
   });
 
   const storage = new TrackerStorage(config.dbPath);
+  const coordinator = new NotifierCoordinator(storage);
   try {
-    const coordinator = new NotifierCoordinator(storage);
     await coordinator.check(config);
     console.log("[Test] Siklus pemeriksaan selesai dengan sukses.");
   } finally {
+    coordinator.stop();
     storage.close();
   }
 }

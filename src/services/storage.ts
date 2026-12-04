@@ -13,6 +13,8 @@ import type {
   IDNLivestream,
   LiveSessionRecord,
   SessionStatus,
+  TopGiftItem,
+  TopGifterItem,
   ViewSampleRecord
 } from "../types.js";
 
@@ -39,6 +41,9 @@ interface RawSessionRow {
   status: string;
   start_notified: number;
   end_notified: number;
+  comment_count: number;
+  total_gold: number;
+  chat_tracked: number;
 }
 
 export function computeDurationSeconds(startIso: string, endIso: string): number {
@@ -51,6 +56,7 @@ export function computeDurationSeconds(startIso: string, endIso: string): number
 }
 
 function mapSessionRow(row: RawSessionRow): LiveSessionRecord {
+  const isTracked = row.chat_tracked === 1;
   return {
     slug: row.slug,
     creatorUsername: row.creator_username,
@@ -73,7 +79,9 @@ function mapSessionRow(row: RawSessionRow): LiveSessionRecord {
     sampleCount: row.sample_count,
     status: (row.status === "ended" ? "ended" : "live") as SessionStatus,
     startNotified: row.start_notified === 1,
-    endNotified: row.end_notified === 1
+    endNotified: row.end_notified === 1,
+    commentCount: isTracked ? row.comment_count : null,
+    totalGold: isTracked ? row.total_gold : null
   };
 }
 
@@ -135,7 +143,10 @@ export class TrackerStorage {
         sample_count INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'live',
         start_notified INTEGER NOT NULL DEFAULT 0,
-        end_notified INTEGER NOT NULL DEFAULT 0
+        end_notified INTEGER NOT NULL DEFAULT 0,
+        comment_count INTEGER NOT NULL DEFAULT 0,
+        total_gold INTEGER NOT NULL DEFAULT 0,
+        chat_tracked INTEGER NOT NULL DEFAULT 0
       );
 
       CREATE TABLE IF NOT EXISTS view_samples (
@@ -146,12 +157,47 @@ export class TrackerStorage {
         FOREIGN KEY (session_slug) REFERENCES live_sessions(slug) ON DELETE CASCADE
       );
 
+      CREATE TABLE IF NOT EXISTS session_gift_stats (
+        session_slug TEXT NOT NULL,
+        gift_name TEXT NOT NULL,
+        gift_count INTEGER NOT NULL DEFAULT 0,
+        total_gold INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (session_slug, gift_name),
+        FOREIGN KEY (session_slug) REFERENCES live_sessions(slug) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS session_gifter_stats (
+        session_slug TEXT NOT NULL,
+        sender_key TEXT NOT NULL,
+        sender_name TEXT NOT NULL,
+        total_gold INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (session_slug, sender_key),
+        FOREIGN KEY (session_slug) REFERENCES live_sessions(slug) ON DELETE CASCADE
+      );
+
       CREATE INDEX IF NOT EXISTS idx_live_sessions_status ON live_sessions(status);
       CREATE INDEX IF NOT EXISTS idx_live_sessions_creator ON live_sessions(creator_username);
       CREATE INDEX IF NOT EXISTS idx_live_sessions_live_at ON live_sessions(live_at);
       CREATE INDEX IF NOT EXISTS idx_view_samples_slug ON view_samples(session_slug);
       CREATE INDEX IF NOT EXISTS idx_follower_snapshots_creator ON follower_snapshots(creator_username, recorded_at);
     `);
+
+    this.ensureSessionChatColumns();
+  }
+
+  private ensureSessionChatColumns(): void {
+    const columns = this.db.prepare("PRAGMA table_info(live_sessions)").all() as Array<{ name: string }>;
+    const existing = new Set(columns.map((c) => c.name));
+    const additions: Array<[string, string]> = [
+      ["comment_count", "INTEGER NOT NULL DEFAULT 0"],
+      ["total_gold", "INTEGER NOT NULL DEFAULT 0"],
+      ["chat_tracked", "INTEGER NOT NULL DEFAULT 0"]
+    ];
+    for (const [col, def] of additions) {
+      if (!existing.has(col)) {
+        this.db.exec(`ALTER TABLE live_sessions ADD COLUMN ${col} ${def};`);
+      }
+    }
   }
 
   public close(): void {
@@ -304,6 +350,103 @@ export class TrackerStorage {
     this.db.prepare("UPDATE live_sessions SET end_notified = 1 WHERE slug = ?").run(slug);
   }
 
+  public markChatTracked(slug: string): void {
+    this.db.prepare("UPDATE live_sessions SET chat_tracked = 1 WHERE slug = ?").run(slug);
+  }
+
+  public recordChatComment(slug: string): void {
+    this.db
+      .prepare("UPDATE live_sessions SET comment_count = comment_count + 1, chat_tracked = 1 WHERE slug = ?")
+      .run(slug);
+  }
+
+  public recordChatGift(
+    slug: string,
+    giftName: string,
+    gold: number,
+    senderKey: string,
+    senderName: string
+  ): void {
+    const safeGold = Math.max(0, Math.round(gold));
+    const cleanGiftName = giftName.trim() || "Gift";
+    const cleanSenderKey = senderKey.trim().toLowerCase() || "unknown";
+    const cleanSenderName = senderName.trim() || "Anonim";
+
+    this.db
+      .prepare("UPDATE live_sessions SET total_gold = total_gold + ?, chat_tracked = 1 WHERE slug = ?")
+      .run(safeGold, slug);
+
+    this.db
+      .prepare(`
+        INSERT INTO session_gift_stats (session_slug, gift_name, gift_count, total_gold)
+        VALUES (?, ?, 1, ?)
+        ON CONFLICT(session_slug, gift_name) DO UPDATE SET
+          gift_count = gift_count + 1,
+          total_gold = total_gold + excluded.total_gold
+      `)
+      .run(slug, cleanGiftName, safeGold);
+
+    this.db
+      .prepare(`
+        INSERT INTO session_gifter_stats (session_slug, sender_key, sender_name, total_gold)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(session_slug, sender_key) DO UPDATE SET
+          sender_name = excluded.sender_name,
+          total_gold = total_gold + excluded.total_gold
+      `)
+      .run(slug, cleanSenderKey, cleanSenderName, safeGold);
+  }
+
+  public enrichSessionChatStats(session: LiveSessionRecord): LiveSessionRecord {
+    if (session.commentCount == null && session.totalGold == null) {
+      return session;
+    }
+
+    const giftRows = this.db
+      .prepare(`
+        SELECT gift_name, gift_count, total_gold
+        FROM session_gift_stats
+        WHERE session_slug = ?
+        ORDER BY total_gold DESC, gift_count DESC, gift_name ASC
+        LIMIT 5
+      `)
+      .all(session.slug) as Array<{ gift_name: string; gift_count: number; total_gold: number }>;
+
+    const gifterRows = this.db
+      .prepare(`
+        SELECT sender_name, total_gold
+        FROM session_gifter_stats
+        WHERE session_slug = ?
+        ORDER BY total_gold DESC, sender_name ASC
+        LIMIT 5
+      `)
+      .all(session.slug) as Array<{ sender_name: string; total_gold: number }>;
+
+    const topGifts: TopGiftItem[] = giftRows.map((row) => ({
+      name: row.gift_name,
+      count: row.gift_count,
+      totalGold: row.total_gold
+    }));
+
+    const topGifters: TopGifterItem[] = gifterRows.map((row) => ({
+      name: row.sender_name,
+      totalGold: row.total_gold
+    }));
+
+    return {
+      ...session,
+      topGifts,
+      topGifters
+    };
+  }
+
+  public getSessionRecord(slug: string): LiveSessionRecord | null {
+    const row = this.db
+      .prepare("SELECT * FROM live_sessions WHERE slug = ?")
+      .get(slug) as RawSessionRow | undefined;
+    return row ? this.enrichSessionChatStats(mapSessionRow(row)) : null;
+  }
+
   public endMissingSessions(activeSlugs: Set<string>, nowIso = new Date().toISOString()): LiveSessionRecord[] {
     const activeRows = this.db
       .prepare("SELECT * FROM live_sessions WHERE status = 'live'")
@@ -333,7 +476,7 @@ export class TrackerStorage {
       const updated = this.db
         .prepare("SELECT * FROM live_sessions WHERE slug = ?")
         .get(row.slug) as unknown as RawSessionRow;
-      endedSessions.push(mapSessionRow(updated));
+      endedSessions.push(this.enrichSessionChatStats(mapSessionRow(updated)));
     }
 
     return endedSessions;
@@ -531,7 +674,7 @@ export class TrackerStorage {
       .all(slug) as Array<{ id: number; session_slug: string; view_count: number; sampled_at: string }>;
 
     return {
-      session: mapSessionRow(sessionRow),
+      session: this.enrichSessionChatStats(mapSessionRow(sessionRow)),
       samples: sampleRows.map((row) => ({
         id: row.id,
         sessionSlug: row.session_slug,

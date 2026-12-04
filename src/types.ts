@@ -89,6 +89,17 @@ export interface AppConfig {
 
 export type SessionStatus = "live" | "ended";
 
+export interface TopGiftItem {
+  name: string;
+  count: number;
+  totalGold: number;
+}
+
+export interface TopGifterItem {
+  name: string;
+  totalGold: number;
+}
+
 export interface LiveSessionRecord {
   slug: string;
   creatorUsername: string;
@@ -112,6 +123,10 @@ export interface LiveSessionRecord {
   status: SessionStatus;
   startNotified: boolean;
   endNotified: boolean;
+  commentCount?: number | null;
+  totalGold?: number | null;
+  topGifts?: TopGiftItem[];
+  topGifters?: TopGifterItem[];
 }
 
 export interface ViewSampleRecord {

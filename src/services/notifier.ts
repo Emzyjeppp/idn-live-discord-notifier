@@ -1,15 +1,26 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { AppConfig, IDNCreator, IDNLivestream, LiveSessionRecord } from "../types.js";
-import { fetchActiveLivestreams, fetchPublicProfileByUsername } from "./idn.js";
+import { ChatroomTracker } from "./chatroom.js";
+import { fetchActiveLivestreams, fetchLiveChatRoomId, fetchPublicProfileByUsername } from "./idn.js";
 import { sendDiscordEndLiveWebhook, sendDiscordWebhook } from "./discord.js";
 import type { TrackerStorage } from "./storage.js";
 
 const LEGACY_CACHE_FILE = path.resolve(process.cwd(), "cache.json");
+const MAX_ALL_MODE_CHAT_ROOMS = 15;
+
+export interface ChatTrackerLike {
+  isTracking(sessionSlug: string): boolean;
+  startTracking(sessionSlug: string, chatRoomId: string): void;
+  stopTracking(sessionSlug: string): void;
+  closeAll(): void;
+}
 
 export interface NotifierDependencies {
   fetchStreams?: () => Promise<IDNLivestream[]>;
   fetchProfile?: (username: string) => Promise<IDNCreator | null>;
+  fetchChatRoomId?: (username: string, slug: string) => Promise<string | null>;
+  chatTracker?: ChatTrackerLike;
   notifyStart?: (webhookUrl: string, stream: IDNLivestream, mentionRole?: string) => Promise<boolean>;
   notifyEnd?: (webhookUrl: string, session: LiveSessionRecord) => Promise<boolean>;
   legacyCacheFile?: string | null;
@@ -21,6 +32,7 @@ export class NotifierCoordinator {
   private storage: TrackerStorage;
   private deps: Omit<Required<NotifierDependencies>, "legacyCacheFile">;
   private legacyCacheFile: string | null;
+  private chatLookupFailedSlugs = new Set<string>();
 
   constructor(storage: TrackerStorage, deps: NotifierDependencies = {}) {
     this.storage = storage;
@@ -29,9 +41,15 @@ export class NotifierCoordinator {
     this.deps = {
       fetchStreams: deps.fetchStreams ?? (() => fetchActiveLivestreams()),
       fetchProfile: deps.fetchProfile ?? ((username) => fetchPublicProfileByUsername(username)),
+      fetchChatRoomId: deps.fetchChatRoomId ?? ((username, slug) => fetchLiveChatRoomId(username, slug)),
+      chatTracker: deps.chatTracker ?? new ChatroomTracker(storage),
       notifyStart: deps.notifyStart ?? sendDiscordWebhook,
       notifyEnd: deps.notifyEnd ?? sendDiscordEndLiveWebhook
     };
+  }
+
+  public stop(): void {
+    this.deps.chatTracker.closeAll();
   }
 
   private loadLegacyCacheIfFreshDb(): Set<string> {
@@ -78,6 +96,8 @@ export class NotifierCoordinator {
       const isTargetMode = targetList.length > 0;
       const matchedActiveSlugs = new Set<string>();
 
+      const matchedStreams: IDNLivestream[] = [];
+
       for (const stream of streams) {
         const streamerUsername = (stream.creator?.username || "").toLowerCase();
 
@@ -86,6 +106,7 @@ export class NotifierCoordinator {
         }
 
         matchedActiveSlugs.add(stream.slug);
+        matchedStreams.push(stream);
         const alreadyNotified = this.legacyNotifiedSlugs.has(stream.slug);
         const { isNewSession } = this.storage.recordStreamPoll(stream, nowIso, alreadyNotified);
         this.legacyNotifiedSlugs.delete(stream.slug);
@@ -106,8 +127,18 @@ export class NotifierCoordinator {
         }
       }
 
+      if (isTargetMode || matchedStreams.length <= MAX_ALL_MODE_CHAT_ROOMS) {
+        for (const stream of matchedStreams) {
+          await this.ensureChatroomTracking(stream);
+        }
+      }
+
       const endedSessions = this.storage.endMissingSessions(matchedActiveSlugs, nowIso);
-      for (const ended of endedSessions) {
+      for (const endedRaw of endedSessions) {
+        this.deps.chatTracker.stopTracking(endedRaw.slug);
+        this.chatLookupFailedSlugs.delete(endedRaw.slug);
+        const ended = this.storage.getSessionRecord(endedRaw.slug) ?? endedRaw;
+
         console.log(
           `[Notifier] Siaran berakhir: ${ended.creatorName} (@${ended.creatorUsername}) | durasi=${ended.durationSeconds}d | peak=${ended.peakViewCount}`
         );
@@ -155,5 +186,24 @@ export class NotifierCoordinator {
         this.storage.upsertCreatorProfile(profile, nowIso, config.profileSyncMinutes);
       }
     }
+  }
+
+  private async ensureChatroomTracking(stream: IDNLivestream): Promise<void> {
+    if (this.deps.chatTracker.isTracking(stream.slug) || this.chatLookupFailedSlugs.has(stream.slug)) {
+      return;
+    }
+
+    const username = (stream.creator?.username || "").trim();
+    if (!username) {
+      return;
+    }
+
+    const chatRoomId = await this.deps.fetchChatRoomId(username, stream.slug);
+    if (!chatRoomId) {
+      this.chatLookupFailedSlugs.add(stream.slug);
+      return;
+    }
+
+    this.deps.chatTracker.startTracking(stream.slug, chatRoomId);
   }
 }

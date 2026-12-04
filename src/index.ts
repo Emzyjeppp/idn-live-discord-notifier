@@ -40,6 +40,7 @@ async function main() {
   const shutdown = () => {
     console.log("\n[Info] Menerima sinyal berhenti, menutup layanan...");
     clearInterval(interval);
+    coordinator.stop();
     if (dashboardServer) {
       dashboardServer.close();
     }

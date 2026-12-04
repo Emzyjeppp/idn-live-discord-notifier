@@ -1,7 +1,12 @@
 import type { DiscordEmbed, DiscordWebhookPayload, IDNLivestream, LiveSessionRecord } from "../types.js";
 
 const IDN_BRAND_COLOR = 14689316; // #E02424 (IDN Red)
-const IDN_ENDED_COLOR = 4674889; // #475569 (Slate Gray)
+const IDN_ENDED_COLOR = 7419530; // #71368A (Summary Purple)
+const GOLD_TO_IDR_RATE = 1666;
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const ID_DAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const ID_MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const RANK_MEDALS = ["\u{1F947}", "\u{1F948}", "\u{1F949}"];
 const MAX_RATE_LIMIT_RETRIES = 3;
 
 export function formatDuration(totalSeconds: number): string {
@@ -17,6 +22,44 @@ export function formatDuration(totalSeconds: number): string {
     return `${minutes}m ${seconds}d`;
   }
   return `${seconds}d`;
+}
+
+export function formatLongDuration(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const seconds = safeSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours} jam ${minutes} menit ${seconds} detik`;
+  }
+  if (minutes > 0) {
+    return `${minutes} menit ${seconds} detik`;
+  }
+  return `${seconds} detik`;
+}
+
+export function formatWibDateTime(isoString: string): string {
+  const parsedMs = Date.parse(isoString);
+  if (!Number.isFinite(parsedMs)) {
+    return isoString;
+  }
+
+  const wib = new Date(parsedMs + WIB_OFFSET_MS);
+  const dayName = ID_DAYS[wib.getUTCDay()];
+  const date = wib.getUTCDate();
+  const monthName = ID_MONTHS[wib.getUTCMonth()];
+  const yearShort = String(wib.getUTCFullYear()).slice(-2);
+  const hh = String(wib.getUTCHours()).padStart(2, "0");
+  const mm = String(wib.getUTCMinutes()).padStart(2, "0");
+
+  return `${dayName}, ${date} ${monthName} ${yearShort} \u2022 ${hh}:${mm} WIB`;
+}
+
+function formatGoldWithIdr(totalGold: number): string {
+  const safeGold = Math.max(0, Math.round(totalGold));
+  const idrAmount = Math.round(safeGold * GOLD_TO_IDR_RATE);
+  return `${safeGold.toLocaleString("id-ID")}G \u2248 Rp${idrAmount.toLocaleString("id-ID")}`;
 }
 
 export function buildLiveEmbed(stream: IDNLivestream): DiscordEmbed {
@@ -90,74 +133,76 @@ export function buildLiveEmbed(stream: IDNLivestream): DiscordEmbed {
 
 export function buildEndLiveEmbed(session: LiveSessionRecord): DiscordEmbed {
   const profileUrl = `https://www.idn.app/${session.creatorUsername}`;
-  const startUnix = Math.floor(new Date(session.liveAt).getTime() / 1000);
   const endSource = session.endedDetectedAt || session.endAt || new Date().toISOString();
-  const endUnix = Math.floor(new Date(endSource).getTime() / 1000);
-
-  const timeRange =
-    Number.isFinite(startUnix) && Number.isFinite(endUnix)
-      ? `<t:${startUnix}:t> - <t:${endUnix}:t>`
-      : `${session.liveAt} - ${endSource}`;
+  const displayName = session.creatorName || session.creatorUsername;
 
   const fields: DiscordEmbed["fields"] = [
     {
-      name: "Streamer",
-      value: `${session.creatorName} (\`@${session.creatorUsername}\`)`,
+      name: "\u25B6\uFE0F Mulai",
+      value: formatWibDateTime(session.liveAt),
       inline: true
     },
     {
-      name: "Durasi",
-      value: formatDuration(session.durationSeconds),
+      name: "\u23F9\uFE0F Selesai",
+      value: formatWibDateTime(endSource),
       inline: true
     },
     {
-      name: "Peak Viewers",
+      name: "\u23F3 Durasi",
+      value: formatLongDuration(session.durationSeconds),
+      inline: false
+    },
+    {
+      name: "\u{1F440} Penonton",
       value: session.peakViewCount.toLocaleString("id-ID"),
       inline: true
     },
     {
-      name: "Rata-rata Viewers",
-      value: session.avgViewCount.toLocaleString("id-ID"),
+      name: "\u{1F4AC} Komentar",
+      value: session.commentCount != null ? session.commentCount.toLocaleString("id-ID") : "-",
       inline: true
     },
     {
-      name: "Waktu Siaran",
-      value: timeRange,
+      name: "\u{1F4B0} Total Gold",
+      value: session.totalGold != null ? formatGoldWithIdr(session.totalGold) : "-",
       inline: true
     }
   ];
 
-  if (session.categoryName) {
+  if (session.topGifts && session.topGifts.length > 0) {
     fields.push({
-      name: "Kategori",
-      value: session.categoryName,
-      inline: true
+      name: "\u{1F381} Top Gift",
+      value: session.topGifts
+        .slice(0, 5)
+        .map(
+          (gift) =>
+            `${gift.name} \u00d7${gift.count.toLocaleString("id-ID")} \u2014 ${gift.totalGold.toLocaleString("id-ID")}G`
+        )
+        .join("\n"),
+      inline: false
     });
   }
 
-  const embed: DiscordEmbed = {
-    title: `[Selesai] ${session.title || "Siaran IDN Live"}`,
-    url: profileUrl,
-    color: IDN_ENDED_COLOR,
-    author: {
-      name: session.creatorName,
-      icon_url: session.creatorAvatar || undefined,
-      url: profileUrl
-    },
-    description: `Siaran live **${session.creatorName}** telah berakhir. Berikut ringkasan sesi:`,
-    fields,
-    footer: {
-      text: `IDN Live Notifier | ${session.sampleCount} sampel polling`,
-      icon_url: "https://www.idn.app/favicon.ico"
-    },
-    timestamp: new Date(endSource).toISOString()
-  };
-
-  if (session.creatorAvatar) {
-    embed.thumbnail = { url: session.creatorAvatar };
+  if (session.topGifters && session.topGifters.length > 0) {
+    fields.push({
+      name: "\u{1F451} Top Gifter",
+      value: session.topGifters
+        .slice(0, 5)
+        .map((gifter, index) => {
+          const prefix = index < RANK_MEDALS.length ? RANK_MEDALS[index] : `${index + 1}.`;
+          return `${prefix} ${gifter.name} \u2014 ${gifter.totalGold.toLocaleString("id-ID")}G`;
+        })
+        .join("\n"),
+      inline: false
+    });
   }
 
-  return embed;
+  return {
+    title: `\u{1F4CA} Ringkasan Live IDN Live \u2014 ${displayName}`,
+    url: profileUrl,
+    color: IDN_ENDED_COLOR,
+    fields
+  };
 }
 
 async function postDiscordWebhookPayload(

@@ -104,3 +104,35 @@ export async function fetchPublicProfileByUsername(
   );
   return data?.getPublicProfileByUsername ?? null;
 }
+
+export async function fetchLiveChatRoomId(username: string, slug: string): Promise<string | null> {
+  const cleanUser = username.trim();
+  const cleanSlug = slug.trim();
+  if (!cleanUser || !cleanSlug) return null;
+
+  try {
+    const response = await fetch(
+      `https://www.idn.app/${encodeURIComponent(cleanUser)}/live/${encodeURIComponent(cleanSlug)}`,
+      {
+        headers: { "User-Agent": "Mozilla/5.0" },
+        signal: AbortSignal.timeout(8000)
+      }
+    );
+    if (!response.ok) {
+      return null;
+    }
+
+    const html = await response.text();
+    const match = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    if (!match) return null;
+
+    const nextData = JSON.parse(match[1]) as {
+      props?: { pageProps?: { livestream?: { chat_room_id?: string | null } } };
+    };
+    const chatRoomId = nextData?.props?.pageProps?.livestream?.chat_room_id;
+    return typeof chatRoomId === "string" && chatRoomId.trim() !== "" ? chatRoomId.trim() : null;
+  } catch (error) {
+    console.warn(`[IDN Web] Gagal mengambil chat_room_id untuk ${cleanUser}/${cleanSlug}:`, (error as Error).message);
+    return null;
+  }
+}
