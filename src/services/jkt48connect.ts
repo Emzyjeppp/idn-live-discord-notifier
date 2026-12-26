@@ -6,13 +6,13 @@ interface CacheEntry {
 }
 
 const RESOURCE_PATHS: Record<ApiResource, string> = {
-  members: "/api/jkt48/members",
-  live: "/api/jkt48/live",
-  recent: "/api/jkt48/recent",
-  theater: "/api/jkt48/theater",
-  events: "/api/jkt48/events",
-  news: "/api/jkt48/news",
-  birthday: "/api/jkt48/birthday"
+  members: "/api/member?group=jkt48",
+  live: "/api/now_live?group=jkt48",
+  recent: "/api/recent?page=1&perpage=50&group=jkt48&sort=views&order=-1",
+  theater: "/api/theater?page=1&perpage=20&type=show",
+  events: "/api/jkt48event?page=1&perpage=20",
+  news: "/api/news?page=1&perpage=20",
+  birthday: "/api/birthday?group=jkt48"
 };
 
 const RESOURCE_TTLS: Record<ApiResource, number> = {
@@ -80,7 +80,7 @@ export class Jkt48ConnectService {
     const cached = this.getCached(cacheKey);
     if (cached !== undefined) return cached;
 
-    const value = await this.request(`/v1/live/recent/${encodeURIComponent(dataId)}`, "https://api.jkt48connect.com");
+    const value = await this.request(`/api/recent/${encodeURIComponent(dataId)}/gifts?perpage=100`);
     this.cache.set(cacheKey, { value, expiresAt: Date.now() + RESOURCE_TTLS.recent });
     return value;
   }
@@ -88,9 +88,34 @@ export class Jkt48ConnectService {
   private async getResource(resource: ApiResource): Promise<unknown> {
     const cached = this.getCached(resource);
     if (cached !== undefined) return cached;
-    const value = await this.request(RESOURCE_PATHS[resource]);
+    const value = resource === "live"
+      ? await this.getLiveResources()
+      : await this.request(RESOURCE_PATHS[resource]);
     this.cache.set(resource, { value, expiresAt: Date.now() + RESOURCE_TTLS[resource] });
     return value;
+  }
+
+  private async getLiveResources(): Promise<unknown[]> {
+    const results = await Promise.allSettled([
+      this.request(RESOURCE_PATHS.live),
+      this.request("/api/idn_lives")
+    ]);
+    const available = results.filter((result): result is PromiseFulfilledResult<unknown> => result.status === "fulfilled");
+    if (available.length === 0) {
+      const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+      throw failed?.reason ?? new Error("JKT48Connect live request failed");
+    }
+    return available.flatMap((result) => this.toRows(result.value));
+  }
+
+  private toRows(value: unknown): unknown[] {
+    if (Array.isArray(value)) return value;
+    if (!value || typeof value !== "object") return [];
+    const object = value as Record<string, unknown>;
+    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "theater", "events", "news", "birthday", "records"]) {
+      if (Array.isArray(object[key])) return object[key] as unknown[];
+    }
+    return [];
   }
 
   private filterToTargets(value: unknown): unknown {
@@ -99,7 +124,7 @@ export class Jkt48ConnectService {
     if (!value || typeof value !== "object") return value;
 
     const object = value as Record<string, unknown>;
-    for (const key of ["data", "items", "results", "members", "streams", "events", "records"]) {
+    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "theater", "events", "news", "birthday", "records"]) {
       const nested = object[key];
       if (Array.isArray(nested)) return { ...object, [key]: nested.filter((item) => this.matchesTarget(item)) };
       if (nested && typeof nested === "object") {
@@ -152,10 +177,12 @@ export class Jkt48ConnectService {
     return entry.value;
   }
 
-  private async request(path: string, baseUrl = "https://v2.jkt48connect.com"): Promise<unknown> {
-    const url = new URL(path, baseUrl);
-    url.searchParams.set("apikey", this.apiKey);
-    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  private async request(path: string): Promise<unknown> {
+    const url = new URL(path, "https://api.jkt48connect.app");
+    const response = await fetch(url, {
+      headers: { "X-API-Key": this.apiKey, Accept: "application/json" },
+      signal: AbortSignal.timeout(15_000)
+    });
     if (!response.ok) throw new Error(`JKT48Connect HTTP ${response.status}`);
     return response.json();
   }
