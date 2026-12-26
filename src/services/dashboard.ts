@@ -779,7 +779,8 @@ function renderDashboardHtml(): string {
       if (status) params.set("status", status);
       if (creator) params.set("creator", creator);
 
-      const res = await fetch("/api/sessions?" + params.toString());
+      const res = await fetch("/api/sessions?" + params.toString(), { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) throw new Error("HTTP " + res.status);
       const sessions = await res.json();
       const tbody = document.getElementById("sessionRows");
 
@@ -1150,7 +1151,7 @@ function renderDashboardHtml(): string {
 
     async function loadJkt48Connect() {
       try {
-        renderJkc(await fetchDashboardJson("/api/jkt48connect", 12000));
+        renderJkc(await fetchDashboardJson("/api/jkt48connect", 30000));
       } catch (error) {
         document.getElementById("jkcStatus").textContent = "Data JKT48Connect gagal dimuat: " + error.message;
         document.getElementById("jkcContainer").innerHTML =
@@ -1166,6 +1167,7 @@ function renderDashboardHtml(): string {
       const lastUpdated = document.getElementById("lastUpdated");
       refreshButton.disabled = true;
       lastUpdated.textContent = "Memuat data lokal...";
+      void loadJkt48Connect();
       try {
       const [overview, analytics] = await Promise.all([
         fetchDashboardJson("/api/overview"),
@@ -1254,7 +1256,6 @@ function renderDashboardHtml(): string {
 
       await loadSessions();
       lastUpdated.textContent = "Diperbarui " + new Date().toLocaleTimeString("id-ID");
-      void loadJkt48Connect();
       } catch (error) {
         lastUpdated.textContent = "Gagal memuat data lokal: " + error.message;
       } finally {

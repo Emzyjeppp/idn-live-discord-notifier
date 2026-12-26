@@ -69,11 +69,9 @@ export class Jkt48ConnectService {
 
     const resources: Jkt48ConnectSnapshot["resources"] = {};
     const errors: Jkt48ConnectSnapshot["errors"] = {};
-    let requestCount = 0;
-    for (const resource of ALL_RESOURCES) {
+    await Promise.all(ALL_RESOURCES.map(async (resource, index) => {
       try {
-        if (requestCount > 0) await new Promise((resolve) => setTimeout(resolve, 300));
-        requestCount += 1;
+        if (index > 0) await new Promise((resolve) => setTimeout(resolve, index * 100));
         const value = await this.getResource(resource);
         resources[resource] = ["members", "live", "recent", "social"].includes(resource)
           ? this.filterToTargets(value)
@@ -81,7 +79,7 @@ export class Jkt48ConnectService {
       } catch (error) {
         errors[resource] = error instanceof Error ? error.message : "Request gagal";
       }
-    }
+    }));
 
     return {
       enabled: true,

@@ -115,8 +115,7 @@ export function buildLiveEmbed(stream: IDNLivestream): DiscordEmbed {
     description: `**${stream.creator.name}** sedang melangsungkan live di IDN App!`,
     fields,
     footer: {
-      text: "IDN Live Notifier",
-      icon_url: "https://www.idn.app/favicon.ico"
+      text: "IDN Live Notifier"
     },
     timestamp: new Date(stream.live_at).toISOString()
   };
@@ -227,8 +226,7 @@ export function buildEndLiveEmbed(session: LiveSessionRecord, podium: Jkt48Conne
     image: session.imageUrl ? { url: session.imageUrl } : undefined,
     fields,
     footer: {
-      text: "IDN Live Notifier",
-      icon_url: "https://www.idn.app/favicon.ico"
+      text: "IDN Live Notifier"
     },
     timestamp: endSource
   };
