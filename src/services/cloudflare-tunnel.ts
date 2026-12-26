@@ -69,7 +69,16 @@ export async function startCloudflareTunnel(dbPath: string): Promise<() => void>
   const launch = () => {
     if (stopped) return;
     console.log("[Cloudflare Tunnel] Menjalankan connector.");
-    child = spawn(binaryPath, ["tunnel", "run", "--token", token], { stdio: "inherit" });
+    const tunnelEnv: NodeJS.ProcessEnv = {};
+    for (const name of ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SSL_CERT_FILE", "SSL_CERT_DIR", "LANG", "LC_ALL"]) {
+      const value = process.env[name];
+      if (value) tunnelEnv[name] = value;
+    }
+
+    child = spawn(binaryPath, ["tunnel", "run", "--token", token], {
+      stdio: "inherit",
+      env: tunnelEnv
+    });
     child.once("error", (error) => {
       console.error("[Cloudflare Tunnel] Connector gagal dijalankan:", error.message);
       scheduleRestart();
