@@ -205,6 +205,36 @@ function renderDashboardHtml(): string {
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
       gap: 16px;
     }
+    .member-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .member-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-width: 0;
+      padding: 13px;
+      color: var(--text);
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 160ms var(--ease), background 160ms var(--ease), transform 160ms var(--ease);
+    }
+    .member-card:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .member-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .member-card .avatar { width: 42px; height: 42px; }
+    .member-card-copy { display: grid; gap: 4px; min-width: 0; }
+    .member-card-name { font-size: 0.9rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+    .member-card-meta { font-size: 0.76rem; color: var(--muted); }
     .live-card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -430,6 +460,21 @@ function renderDashboardHtml(): string {
     dialog::backdrop {
       background: rgba(5, 7, 10, 0.78);
     }
+    .member-profile-hero { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+    .member-profile-hero img { width: 76px; height: 76px; border-radius: 12px; object-fit: cover; background: var(--bg); }
+    .member-profile-hero h3 { margin: 0 0 5px; font-size: 1.2rem; }
+    .member-profile-nick { color: var(--muted); font-size: 0.86rem; }
+    .member-profile-bio { margin: 0 0 18px; color: var(--text); line-height: 1.6; white-space: pre-wrap; }
+    .member-profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .member-profile-item { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); }
+    .member-profile-label { margin-bottom: 4px; color: var(--muted); font-size: 0.7rem; }
+    .member-profile-value { overflow-wrap: anywhere; font-size: 0.84rem; }
+    .member-profile-value a { color: #8bbcff; }
+    .member-profile-wide { grid-column: 1 / -1; }
+    @media (max-width: 560px) {
+      .member-profile-grid { grid-template-columns: 1fr; }
+      .member-profile-wide { grid-column: auto; }
+    }
     .modal-head {
       display: flex;
       justify-content: space-between;
@@ -580,6 +625,18 @@ function renderDashboardHtml(): string {
       <button id="closeDialogBtn" class="btn" type="button">Tutup</button>
     </div>
     <div id="modalChart"></div>
+    <div id="modalChatStats"></div>
+  </dialog>
+
+  <dialog id="memberDialog">
+    <div class="modal-head">
+      <div>
+        <h3 id="memberDialogTitle" style="margin:0;font-size:1rem;">Profil member</h3>
+        <div id="memberDialogStatus" class="section-sub" style="margin-top:4px;"></div>
+      </div>
+      <button id="closeMemberDialogBtn" class="btn" type="button">Tutup</button>
+    </div>
+    <div id="memberDialogContent"></div>
   </dialog>
 
   <script>
@@ -793,6 +850,99 @@ function renderDashboardHtml(): string {
         '</tr></thead><tbody>' + rows.join("") + "</tbody></table>";
     }
 
+    function jkcProfileRecord(payload) {
+      let record = payload;
+      for (let depth = 0; depth < 3 && record && typeof record === "object" && !Array.isArray(record); depth += 1) {
+        const nested = record.member || record.profile || record.data || record.result;
+        if (!nested || typeof nested !== "object" || Array.isArray(nested)) break;
+        record = nested;
+      }
+      return record && typeof record === "object" && !Array.isArray(record) ? record : {};
+    }
+
+    function jkcProfileText(value) {
+      if (value === null || value === undefined || value === "") return "";
+      if (typeof value === "boolean") return value ? "Ya" : "Tidak";
+      if (typeof value === "string" || typeof value === "number") {
+        const text = String(value);
+        if (/^https?:\/\//i.test(text)) {
+          return '<a href="' + esc(text) + '" target="_blank" rel="noreferrer">Buka tautan</a>';
+        }
+        return esc(text);
+      }
+      if (Array.isArray(value)) {
+        return value.map((item) => {
+          if (item && typeof item === "object") {
+            const label = jkcValue(item, ["name", "title", "platform", "username", "handle"], "");
+            const link = jkcValue(item, ["url", "link", "href"], "");
+            if (link) return jkcProfileText(link) + (label ? " · " + esc(label) : "");
+            return label ? esc(label) : "";
+          }
+          return jkcProfileText(item);
+        }).filter(Boolean).join(" · ");
+      }
+      return Object.entries(value).map(([key, item]) => {
+        const link = typeof item === "string" && /^https?:\/\//i.test(item);
+        return '<span><b>' + esc(key.replace(/[_-]+/g, " ")) + ":</b> " + (link ? jkcProfileText(item) : esc(String(item ?? ""))) + "</span>";
+      }).filter(Boolean).join("<br>");
+    }
+
+    async function openJkcMember(memberId, button) {
+      const dialog = document.getElementById("memberDialog");
+      const titleEl = document.getElementById("memberDialogTitle");
+      const statusEl = document.getElementById("memberDialogStatus");
+      const content = document.getElementById("memberDialogContent");
+      const cachedMembers = jkcRows((jkcSnapshot && jkcSnapshot.resources || {}).members);
+      const selected = cachedMembers.find((item) => String(jkcValue(item, ["url", "slug", "_id", "id"], "")) === String(memberId));
+      titleEl.textContent = selected ? jkcMemberName(selected) : "Profil member";
+      statusEl.textContent = "Memuat biografi...";
+      content.innerHTML = '<div class="inline-empty">Sedang mengambil profil lengkap dari JKT48Connect.</div>';
+      dialog.showModal();
+      if (!memberId) {
+        statusEl.textContent = "Profil detail tidak tersedia";
+        content.innerHTML = '<div class="inline-empty">API tidak memberikan ID atau slug untuk member ini.</div>';
+        return;
+      }
+
+      if (button) button.disabled = true;
+      try {
+        const profilePayload = await fetchDashboardJson("/api/jkt48connect/member/" + encodeURIComponent(memberId), 12000);
+        const profile = jkcProfileRecord(profilePayload);
+        const name = jkcValue(profile, ["name", "full_name", "member_name"], selected ? jkcMemberName(selected) : "Profil member");
+        const image = jkcValue(profile, ["img", "img_alt", "image", "avatar", "photo"], selected ? jkcValue(selected, ["img", "img_alt", "image", "avatar", "photo"], "") : "");
+        const nickname = jkcValue(profile, ["nickname"], Array.isArray(profile.nicknames) ? profile.nicknames.join(", ") : selected ? (selected.nicknames || []).join(", ") : "");
+        const bio = jkcValue(profile, ["bio", "biography", "description", "about", "profile_description"], "");
+        const omitted = new Set(["_id", "id", "name", "full_name", "member_name", "img", "img_alt", "image", "avatar", "photo", "bio", "biography", "description", "about", "profile_description", "nicknames", "socials"]);
+        const entries = [];
+        for (const [key, value] of Object.entries(profile)) {
+          if (omitted.has(key) || value === null || value === undefined || value === "") continue;
+          if (typeof value === "object" && !Array.isArray(value)) {
+            for (const [nestedKey, nestedValue] of Object.entries(value)) {
+              if (nestedValue === null || nestedValue === undefined || nestedValue === "") continue;
+              entries.push([key.replace(/[_-]+/g, " ") + " · " + nestedKey.replace(/[_-]+/g, " "), nestedValue]);
+            }
+          } else {
+            entries.push([key.replace(/[_-]+/g, " "), value]);
+          }
+        }
+        const status = jkcValue(profile, ["status"], profile.is_graduate ? "Alumni" : "Member aktif");
+        const summary = [["Status", status], ["Nickname", nickname]].filter(([, value]) => value);
+        const allEntries = [...summary, ...entries];
+        const fields = allEntries.map(([label, value]) => '<div class="member-profile-item"><div class="member-profile-label">' + esc(label) + '</div><div class="member-profile-value">' + jkcProfileText(value) + "</div></div>").join("");
+        titleEl.textContent = name;
+        statusEl.textContent = "Profil lengkap dari JKT48Connect";
+        content.innerHTML = '<div class="member-profile-hero">' + (image ? '<img src="' + esc(image) + '" alt="" />' : "") +
+          '<div><h3>' + esc(name) + '</h3><div class="member-profile-nick">' + esc(nickname ? "" + nickname : status) + "</div></div></div>" +
+          (bio ? '<p class="member-profile-bio">' + esc(bio) + "</p>" : "") +
+          (fields ? '<div class="member-profile-grid">' + fields + "</div>" : '<div class="inline-empty">API tidak mengembalikan biodata tambahan untuk member ini.</div>');
+      } catch (error) {
+        statusEl.textContent = "Profil gagal dimuat";
+        content.innerHTML = '<div class="inline-empty">' + esc(error.message || "Gagal mengambil profil member") + "</div>";
+      } finally {
+        if (button) button.disabled = false;
+      }
+    }
+
     function renderJkc(snapshot) {
       const status = document.getElementById("jkcStatus");
       const container = document.getElementById("jkcContainer");
@@ -819,14 +969,19 @@ function renderDashboardHtml(): string {
         if (generations.includes(previousGeneration)) generationSelect.value = previousGeneration;
         document.getElementById("jkcPlatform").hidden = true;
         const shown = members.filter((m) => jkcMatches(m, false));
-        container.innerHTML = jkcTable(["Member", "Generasi", "Status", "Ulang tahun"], shown.map((m) => {
+        container.innerHTML = '<div class="member-grid">' + shown.map((m) => {
           const image = jkcValue(m, ["img", "image", "avatar", "photo"], "");
           const avatar = image ? '<img class="avatar" src="' + esc(image) + '" alt="" />' : "";
-          return "<tr><td><div class=\\\"creator-cell\\\">" + avatar + "<span>" + esc(jkcMemberName(m)) + "</span></div></td>" +
-            "<td>" + esc(jkcValue(m, ["generation", "gen"], "-")) + "</td>" +
-            "<td>" + esc(jkcValue(m, ["status"], m.is_graduate ? "Lulus" : "-")) + "</td>" +
-            "<td>" + esc(jkcValue(m, ["birthday", "birth_date"], "-")) + "</td></tr>";
-        }));
+          const nickname = jkcValue(m, ["nickname"], Array.isArray(m.nicknames) ? m.nicknames.join(", ") : "");
+          const statusText = jkcValue(m, ["status"], m.is_graduate ? "Alumni" : "Member aktif");
+          const memberId = jkcValue(m, ["url", "slug", "_id", "id"], "");
+          return '<button class="member-card" type="button" data-member="' + esc(memberId) + '">' + avatar +
+            '<span class="member-card-copy"><span class="member-card-name">' + esc(jkcMemberName(m)) + '</span>' +
+            '<span class="member-card-meta">' + esc(nickname ? "" + nickname + " · " + statusText : statusText) + "</span></span></button>";
+        }).join("") + "</div>";
+        for (const button of container.querySelectorAll(".member-card")) {
+          button.addEventListener("click", () => openJkcMember(button.dataset.member, button));
+        }
         return;
       }
 
@@ -1028,6 +1183,9 @@ function renderDashboardHtml(): string {
     document.getElementById("closeDialogBtn").addEventListener("click", () => {
       document.getElementById("sessionDialog").close();
     });
+    document.getElementById("closeMemberDialogBtn").addEventListener("click", () => {
+      document.getElementById("memberDialog").close();
+    });
 
     refreshAll();
     setInterval(refreshAll, 30000);
@@ -1082,6 +1240,18 @@ export function createDashboardRequestHandler(
         return;
       }
       void jkt48Connect.getSnapshot().then((snapshot) => sendJson(res, 200, snapshot)).catch((error) => {
+        sendJson(res, 502, { error: error instanceof Error ? error.message : "JKT48Connect request failed" });
+      });
+      return;
+    }
+
+    if (pathname.startsWith("/api/jkt48connect/member/")) {
+      const memberId = decodeURIComponent(pathname.slice("/api/jkt48connect/member/".length));
+      if (!jkt48Connect) {
+        sendJson(res, 503, { error: "Integrasi JKT48Connect belum dikonfigurasi." });
+        return;
+      }
+      void jkt48Connect.getMemberDetail(memberId).then((detail) => sendJson(res, 200, detail)).catch((error) => {
         sendJson(res, 502, { error: error instanceof Error ? error.message : "JKT48Connect request failed" });
       });
       return;

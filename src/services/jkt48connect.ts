@@ -85,6 +85,18 @@ export class Jkt48ConnectService {
     return value;
   }
 
+  async getMemberDetail(memberId: string): Promise<unknown> {
+    if (!this.isEnabled()) throw new Error("JKT48CONNECT_API_KEY belum diatur di environment server.");
+    if (!/^[a-zA-Z0-9_-]{1,120}$/.test(memberId)) throw new Error("ID member tidak valid.");
+    const cacheKey = `member-detail:${memberId}`;
+    const cached = this.getCached(cacheKey);
+    if (cached !== undefined) return cached;
+
+    const value = await this.request(`/api/member/${encodeURIComponent(memberId)}`);
+    this.cache.set(cacheKey, { value, expiresAt: Date.now() + RESOURCE_TTLS.members });
+    return value;
+  }
+
   private async getResource(resource: ApiResource): Promise<unknown> {
     const cached = this.getCached(resource);
     if (cached !== undefined) return cached;
