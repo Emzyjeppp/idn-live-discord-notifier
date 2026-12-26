@@ -214,8 +214,23 @@ export function buildEndLiveEmbed(session: LiveSessionRecord, podium: Jkt48Conne
   return {
     title: `\u{1F4CA} Ringkasan Live IDN Live \u2014 ${displayName}`,
     url: profileUrl,
+    description: session.title
+      ? `**${session.title}**\nSiaran selesai. Klik nama streamer untuk membuka profil IDN.`
+      : `Siaran **${displayName}** selesai. Klik nama streamer untuk membuka profil IDN.`,
     color: IDN_ENDED_COLOR,
-    fields
+    author: {
+      name: displayName,
+      icon_url: session.creatorAvatar || undefined,
+      url: profileUrl
+    },
+    thumbnail: session.creatorAvatar ? { url: session.creatorAvatar } : undefined,
+    image: session.imageUrl ? { url: session.imageUrl } : undefined,
+    fields,
+    footer: {
+      text: "IDN Live Notifier",
+      icon_url: "https://www.idn.app/favicon.ico"
+    },
+    timestamp: endSource
   };
 }
 
