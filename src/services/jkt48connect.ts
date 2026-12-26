@@ -35,8 +35,10 @@ export interface Jkt48ConnectSnapshot {
 export class Jkt48ConnectService {
   private readonly cache = new Map<string, CacheEntry>();
   private readonly targetKeys: Set<string>;
+  private readonly targetStreamers: string[];
 
   constructor(private readonly apiKey: string, targetStreamers: string[]) {
+    this.targetStreamers = [...targetStreamers];
     this.targetKeys = new Set(targetStreamers.map(Jkt48ConnectService.normalizeIdentity).filter(Boolean));
   }
 
@@ -92,7 +94,48 @@ export class Jkt48ConnectService {
     const cached = this.getCached(cacheKey);
     if (cached !== undefined) return cached;
 
-    const value = await this.request(`/api/member/${encodeURIComponent(memberId)}`);
+    const profilePayload = await this.request(`/api/member/${encodeURIComponent(memberId)}`);
+    const profile = this.unwrapRecord(profilePayload);
+    const [instagramResult, tiktokResult] = await Promise.allSettled([
+      this.request(`/api/instagram/members/${encodeURIComponent(memberId)}/profile`),
+      this.request("/api/tiktok/members")
+    ]);
+    const instagram = instagramResult.status === "fulfilled" ? this.unwrapRecord(instagramResult.value) : {};
+    const tiktokRows = tiktokResult.status === "fulfilled" ? this.toRows(tiktokResult.value) : [];
+    const tiktok = tiktokRows.find((item) => this.matchesMember(item, memberId, profile)) as Record<string, unknown> | undefined;
+    const socials = Array.isArray(profile.socials) ? [...profile.socials] : [];
+    const addSocial = (title: string, username: string, url: string) => {
+      if (!url || socials.some((item) => item && typeof item === "object" && (item as Record<string, unknown>).title === title)) return;
+      socials.push({ title, username, url });
+    };
+
+    const instagramUsername = this.getString(instagram, ["username", "user_name", "handle", "instagram_username", "account"]);
+    const instagramUrl = this.getString(instagram, ["profile_url", "url", "link"]);
+    if (instagramUrl.startsWith("http://") || instagramUrl.startsWith("https://")) {
+      addSocial("Instagram", instagramUsername, instagramUrl);
+    } else if (instagramUsername) {
+      addSocial("Instagram", instagramUsername, `https://www.instagram.com/${encodeURIComponent(instagramUsername.replace(/^@/, ""))}/`);
+    }
+
+    const tiktokUsername = tiktok ? this.getString(tiktok, ["username", "user_name", "handle", "tiktok_username", "unique_id", "account"]) : "";
+    const tiktokUrl = tiktok ? this.getString(tiktok, ["profile_url", "url", "link"]) : "";
+    if (tiktokUrl.startsWith("http://") || tiktokUrl.startsWith("https://")) {
+      addSocial("TikTok", tiktokUsername, tiktokUrl);
+    } else if (tiktokUsername) {
+      addSocial("TikTok", tiktokUsername, `https://www.tiktok.com/@${encodeURIComponent(tiktokUsername.replace(/^@/, ""))}`);
+    }
+
+    const memberIdentities = [
+      memberId,
+      this.getString(profile, ["url", "slug", "name", "fullname", "full_name", "nickname"]),
+      ...(Array.isArray(profile.nicknames) ? profile.nicknames.filter((item): item is string => typeof item === "string") : [])
+    ];
+    const idnUsername = this.targetStreamers.find((target) =>
+      memberIdentities.some((identity) => Jkt48ConnectService.normalizeIdentity(identity) === Jkt48ConnectService.normalizeIdentity(target))
+    );
+    if (idnUsername) addSocial("IDN Live", idnUsername, `https://www.idn.app/${encodeURIComponent(idnUsername)}`);
+
+    const value = { ...profile, socials };
     this.cache.set(cacheKey, { value, expiresAt: Date.now() + RESOURCE_TTLS.members });
     return value;
   }
@@ -128,6 +171,44 @@ export class Jkt48ConnectService {
       if (Array.isArray(object[key])) return object[key] as unknown[];
     }
     return [];
+  }
+
+  private unwrapRecord(value: unknown): Record<string, unknown> {
+    let record = value;
+    for (let depth = 0; depth < 3 && record && typeof record === "object" && !Array.isArray(record); depth += 1) {
+      const object = record as Record<string, unknown>;
+      const nested = object.profile || object.member || object.data || object.result;
+      if (!nested || typeof nested !== "object" || Array.isArray(nested)) break;
+      record = nested;
+    }
+    return record && typeof record === "object" && !Array.isArray(record) ? record as Record<string, unknown> : {};
+  }
+
+  private getString(record: Record<string, unknown>, keys: string[]): string {
+    for (const key of keys) {
+      const value = record[key];
+      if (typeof value === "string" && value.trim()) return value.trim();
+    }
+    return "";
+  }
+
+  private matchesMember(value: unknown, memberId: string, profile: Record<string, unknown>): boolean {
+    if (!value || typeof value !== "object") return false;
+    const item = value as Record<string, unknown>;
+    const identities = ["url", "slug", "name", "member", "member_name", "nickname", "username"].map((key) => item[key]);
+    if (Array.isArray(item.nicknames)) identities.push(...item.nicknames);
+    for (const key of ["profile", "member_info", "user"]) {
+      const nested = item[key];
+      if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+        const nestedRecord = nested as Record<string, unknown>;
+        identities.push(...["url", "slug", "name", "member", "member_name", "nickname", "username"].map((name) => nestedRecord[name]));
+        if (Array.isArray(nestedRecord.nicknames)) identities.push(...nestedRecord.nicknames);
+      }
+    }
+    const expected = [memberId, ...["url", "slug", "name", "fullname", "full_name", "nickname"].map((key) => profile[key])];
+    if (Array.isArray(profile.nicknames)) expected.push(...profile.nicknames);
+    const expectedKeys = new Set(expected.filter((entry): entry is string => typeof entry === "string").map(Jkt48ConnectService.normalizeIdentity));
+    return identities.some((entry) => typeof entry === "string" && expectedKeys.has(Jkt48ConnectService.normalizeIdentity(entry)));
   }
 
   private filterToTargets(value: unknown): unknown {
