@@ -1,5 +1,6 @@
 import http from "node:http";
 import type { AppConfig } from "../types.js";
+import type { Jkt48ConnectService } from "./jkt48connect.js";
 import type { TrackerStorage } from "./storage.js";
 
 function sendJson(res: http.ServerResponse, statusCode: number, data: unknown): void {
@@ -470,6 +471,34 @@ function renderDashboardHtml(): string {
       <div id="activeContainer"></div>
     </section>
 
+    <section class="section section-ruled">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">JKT48Connect</h2>
+          <span class="section-sub" id="jkcStatus">Memuat data tambahan...</span>
+        </div>
+        <div class="filters">
+          <select id="jkcView" aria-label="Jenis data JKT48Connect">
+            <option value="members">Profil member</option>
+            <option value="live">Live lintas platform</option>
+            <option value="recent">Riwayat dan leaderboard viewers</option>
+            <option value="agenda">Jadwal, event, berita, ulang tahun</option>
+          </select>
+          <select id="jkcPlatform" aria-label="Filter platform">
+            <option value="">Semua platform</option>
+            <option value="idn">IDN Live</option>
+            <option value="showroom">Showroom</option>
+            <option value="youtube">YouTube</option>
+          </select>
+          <select id="jkcGeneration" aria-label="Filter generasi">
+            <option value="">Semua generasi</option>
+          </select>
+          <input id="jkcSearch" type="search" placeholder="Cari member..." aria-label="Cari data JKT48Connect" />
+        </div>
+      </div>
+      <div id="jkcContainer" class="table-wrap"></div>
+    </section>
+
     <section class="section two-col">
       <div>
         <div class="section-head">
@@ -712,6 +741,171 @@ function renderDashboardHtml(): string {
       }
     }
 
+    let jkcSnapshot = null;
+
+    function jkcRows(value) {
+      if (Array.isArray(value)) return value;
+      if (!value || typeof value !== "object") return [];
+      for (const key of ["data", "items", "results", "members", "streams", "events", "records", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard"]) {
+        const nested = value[key];
+        if (Array.isArray(nested)) return nested;
+        if (nested && typeof nested === "object") {
+          for (const nestedKey of ["data", "items", "results", "members", "streams", "events", "records", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard"]) {
+            if (Array.isArray(nested[nestedKey])) return nested[nestedKey];
+          }
+        }
+      }
+      return [];
+    }
+
+    function jkcValue(item, keys, fallback = "") {
+      for (const key of keys) {
+        const value = item && item[key];
+        if (value !== undefined && value !== null && value !== "") return value;
+      }
+      return fallback;
+    }
+
+    function jkcMemberName(item) {
+      const member = item && (item.member || item.creator || item.member_info);
+      return jkcValue(item, ["name", "member_name", "creator_name"],
+        member && jkcValue(member, ["name", "full_name", "member_name"], "Tanpa nama"));
+    }
+
+    function jkcPlatform(item) {
+      return String(jkcValue(item, ["platform", "type", "live_type", "source"], "")).toLowerCase();
+    }
+
+    function jkcMatches(item, includePlatform) {
+      const query = document.getElementById("jkcSearch").value.trim().toLowerCase();
+      const generation = document.getElementById("jkcGeneration").value.toLowerCase();
+      const platform = document.getElementById("jkcPlatform").value.toLowerCase();
+      const serialized = JSON.stringify(item).toLowerCase();
+      const itemGeneration = String(jkcValue(item, ["generation", "gen"], "")).toLowerCase();
+      return (!query || serialized.includes(query)) &&
+        (!generation || itemGeneration.includes(generation)) &&
+        (!includePlatform || !platform || jkcPlatform(item).includes(platform));
+    }
+
+    function jkcTable(headers, rows) {
+      if (!rows.length) return '<div class="inline-empty">Tidak ada data yang cocok dengan filter ini.</div>';
+      return '<table><thead><tr>' + headers.map((h) => "<th>" + h + "</th>").join("") +
+        '</tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+    }
+
+    function renderJkc(snapshot) {
+      const status = document.getElementById("jkcStatus");
+      const container = document.getElementById("jkcContainer");
+      if (!snapshot || !snapshot.enabled) {
+        status.textContent = "API key belum terbaca; data tambahan tidak aktif.";
+        container.innerHTML = '<div class="inline-empty">Pastikan JKT48CONNECT_API_KEY tersimpan di environment server lalu mulai ulang aplikasi.</div>';
+        return;
+      }
+
+      jkcSnapshot = snapshot;
+      const resources = snapshot.resources || {};
+      const errors = snapshot.errors || {};
+      const failed = Object.keys(errors).length;
+      status.textContent = "Cache server aktif" + (snapshot.fetchedAt ? " · diperbarui " + fmtDate(snapshot.fetchedAt) : "") +
+        (failed ? " · " + failed + " endpoint gagal" : "");
+
+      const view = document.getElementById("jkcView").value;
+      const generationSelect = document.getElementById("jkcGeneration");
+      if (view === "members") {
+        const members = jkcRows(resources.members);
+        const generations = Array.from(new Set(members.map((m) => String(jkcValue(m, ["generation", "gen"], ""))).filter(Boolean))).sort();
+        const previousGeneration = generationSelect.value;
+        generationSelect.innerHTML = '<option value="">Semua generasi</option>' + generations.map((g) => '<option value="' + esc(g) + '">' + esc(g) + "</option>").join("");
+        if (generations.includes(previousGeneration)) generationSelect.value = previousGeneration;
+        document.getElementById("jkcPlatform").hidden = true;
+        const shown = members.filter((m) => jkcMatches(m, false));
+        container.innerHTML = jkcTable(["Member", "Generasi", "Status", "Ulang tahun"], shown.map((m) => {
+          const image = jkcValue(m, ["img", "image", "avatar", "photo"], "");
+          const avatar = image ? '<img class="avatar" src="' + esc(image) + '" alt="" />' : "";
+          return "<tr><td><div class=\"creator-cell\">" + avatar + "<span>" + esc(jkcMemberName(m)) + "</span></div></td>" +
+            "<td>" + esc(jkcValue(m, ["generation", "gen"], "-")) + "</td>" +
+            "<td>" + esc(jkcValue(m, ["status"], m.is_graduate ? "Lulus" : "-")) + "</td>" +
+            "<td>" + esc(jkcValue(m, ["birthday", "birth_date"], "-")) + "</td></tr>";
+        }));
+        return;
+      }
+
+      generationSelect.innerHTML = '<option value="">Semua generasi</option>';
+      document.getElementById("jkcPlatform").hidden = view !== "live" && view !== "recent";
+      if (view === "live" || view === "recent") {
+        const resource = view === "live" ? "live" : "recent";
+        const streams = jkcRows(resources[resource]).filter((item) => jkcMatches(item, true));
+        if (view === "live") {
+          container.innerHTML = jkcTable(["Member", "Platform", "Judul", "Viewers", "Mulai"], streams.map((s) =>
+            "<tr><td>" + esc(jkcMemberName(s)) + "</td><td>" + esc(jkcPlatform(s) || "-") + "</td>" +
+            "<td>" + esc(jkcValue(s, ["title", "room_title"], "-")) + "</td>" +
+            "<td>" + fmtNum(jkcValue(s, ["viewer_count", "view_count", "current_viewers"], 0)) + "</td>" +
+            "<td>" + esc(fmtDate(jkcValue(s, ["started_at", "start_time", "live_at"], ""))) + "</td></tr>"
+          ));
+          return;
+        }
+
+        streams.sort((a, b) => Number(jkcValue(b, ["peak_viewers", "peak_view_count", "peak_viewer_count", "peak_viewer"], 0)) -
+          Number(jkcValue(a, ["peak_viewers", "peak_view_count", "peak_viewer_count", "peak_viewer"], 0)));
+        container.innerHTML = jkcTable(["Rank", "Member", "Platform", "Peak viewers", "Durasi", "Gift detail"], streams.map((s, index) => {
+          const dataId = jkcValue(s, ["data_id", "dataId", "id", "stream_id", "slug"], "");
+          return "<tr><td>" + (index + 1) + "</td><td>" + esc(jkcMemberName(s)) + "</td>" +
+            "<td>" + esc(jkcPlatform(s) || "-") + "</td><td>" + fmtNum(jkcValue(s, ["peak_viewers", "peak_view_count", "peak_viewer_count", "peak_viewer"], 0)) + "</td>" +
+            "<td>" + esc(jkcValue(s, ["duration", "duration_text"], "-")) + "</td>" +
+            "<td>" + (dataId ? '<button class="btn jkc-detail" type="button" data-id="' + esc(dataId) + '">Lihat gift</button>' : "-") + "</td></tr>";
+        }));
+        for (const button of container.querySelectorAll(".jkc-detail")) {
+          button.addEventListener("click", async () => {
+            button.disabled = true;
+            try {
+              const response = await fetch("/api/jkt48connect/recent/" + encodeURIComponent(button.dataset.id));
+              const detail = await response.json();
+              if (!response.ok) throw new Error(detail.error || "Detail gift gagal dimuat");
+              const entries = jkcRows(detail.top_gifters || detail.gifters || detail.gifts || detail.data || detail);
+              const giftRows = entries.slice(0, 15).map((g, idx) => "<tr><td>" + (idx + 1) + "</td><td>" +
+                esc(jkcValue(g, ["name", "username", "sender_name", "gifter_name"],
+                  g.sender && jkcValue(g.sender, ["name", "username"], "-"))) + "</td><td>" +
+                esc(jkcValue(g, ["gift_name", "gift", "type"], g.gift && jkcValue(g.gift, ["name", "title"], "-"))) + "</td><td>" +
+                fmtNum(jkcValue(g, ["total_gold", "gold", "gold_value", "value", "count"], 0)) + "</td></tr>");
+              const title = jkcValue(detail, ["title", "name"], "Gift leaderboard siaran");
+              const dialog = document.getElementById("sessionDialog");
+              document.getElementById("modalTitle").textContent = title;
+              document.getElementById("modalMeta").textContent = "Data gift dari JKT48Connect";
+              document.getElementById("modalChart").innerHTML = "";
+              document.getElementById("modalChatStats").innerHTML = jkcTable(["Rank", "Pengirim", "Gift", "Gold/nilai"], giftRows);
+              dialog.showModal();
+            } catch (error) {
+              document.getElementById("jkcStatus").textContent = error.message;
+            } finally {
+              button.disabled = false;
+            }
+          });
+        }
+        return;
+      }
+
+      const agenda = [
+        ["Theater", jkcRows(resources.theater)], ["Event", jkcRows(resources.events)],
+        ["Berita", jkcRows(resources.news)], ["Ulang tahun", jkcRows(resources.birthday)]
+      ].flatMap(([kind, values]) => values.map((item) => ({ kind, item })));
+      const filteredAgenda = agenda.filter(({ item }) => jkcMatches(item, false));
+      container.innerHTML = jkcTable(["Jenis", "Judul/member", "Tanggal", "Info"], filteredAgenda.map(({ kind, item }) =>
+        "<tr><td>" + esc(kind) + "</td><td>" + esc(jkcValue(item, ["title", "name", "member_name", "setlist"], "-")) + "</td>" +
+        "<td>" + esc(fmtDate(jkcValue(item, ["date", "show_date", "published_at", "birthday"], ""))) + "</td>" +
+        "<td class=\"truncate\">" + esc(jkcValue(item, ["description", "team", "status", "url"], "-")) + "</td></tr>"
+      ));
+    }
+
+    async function loadJkt48Connect() {
+      try {
+        const response = await fetch("/api/jkt48connect");
+        if (!response.ok) throw new Error("Gagal mengambil data JKT48Connect");
+        renderJkc(await response.json());
+      } catch (error) {
+        document.getElementById("jkcStatus").textContent = error.message;
+      }
+    }
+
     async function refreshAll() {
       const [overviewRes, analyticsRes] = await Promise.all([
         fetch("/api/overview"),
@@ -801,6 +995,7 @@ function renderDashboardHtml(): string {
       }
 
       await loadSessions();
+      await loadJkt48Connect();
       document.getElementById("lastUpdated").textContent =
         "Diperbarui " + new Date().toLocaleTimeString("id-ID");
     }
@@ -808,6 +1003,10 @@ function renderDashboardHtml(): string {
     document.getElementById("refreshBtn").addEventListener("click", refreshAll);
     document.getElementById("statusFilter").addEventListener("change", loadSessions);
     document.getElementById("creatorFilter").addEventListener("input", loadSessions);
+    document.getElementById("jkcView").addEventListener("change", () => renderJkc(jkcSnapshot));
+    document.getElementById("jkcPlatform").addEventListener("change", () => renderJkc(jkcSnapshot));
+    document.getElementById("jkcGeneration").addEventListener("change", () => renderJkc(jkcSnapshot));
+    document.getElementById("jkcSearch").addEventListener("input", () => renderJkc(jkcSnapshot));
     document.getElementById("closeDialogBtn").addEventListener("click", () => {
       document.getElementById("sessionDialog").close();
     });
@@ -819,7 +1018,10 @@ function renderDashboardHtml(): string {
 </html>`;
 }
 
-export function createDashboardRequestHandler(storage: TrackerStorage): http.RequestListener {
+export function createDashboardRequestHandler(
+  storage: TrackerStorage,
+  jkt48Connect?: Jkt48ConnectService
+): http.RequestListener {
   const html = renderDashboardHtml();
 
   return (req, res) => {
@@ -856,6 +1058,29 @@ export function createDashboardRequestHandler(storage: TrackerStorage): http.Req
       return;
     }
 
+    if (pathname === "/api/jkt48connect") {
+      if (!jkt48Connect) {
+        sendJson(res, 200, { enabled: false, fetchedAt: null, resources: {}, errors: {} });
+        return;
+      }
+      void jkt48Connect.getSnapshot().then((snapshot) => sendJson(res, 200, snapshot)).catch((error) => {
+        sendJson(res, 502, { error: error instanceof Error ? error.message : "JKT48Connect request failed" });
+      });
+      return;
+    }
+
+    if (pathname.startsWith("/api/jkt48connect/recent/")) {
+      const dataId = decodeURIComponent(pathname.slice("/api/jkt48connect/recent/".length));
+      if (!jkt48Connect) {
+        sendJson(res, 503, { error: "Integrasi JKT48Connect belum dikonfigurasi." });
+        return;
+      }
+      void jkt48Connect.getRecentDetail(dataId).then((detail) => sendJson(res, 200, detail)).catch((error) => {
+        sendJson(res, 502, { error: error instanceof Error ? error.message : "JKT48Connect request failed" });
+      });
+      return;
+    }
+
     if (pathname === "/api/sessions") {
       const status = url.searchParams.get("status") || undefined;
       const creator = url.searchParams.get("creator") || undefined;
@@ -880,8 +1105,12 @@ export function createDashboardRequestHandler(storage: TrackerStorage): http.Req
   };
 }
 
-export function startDashboardServer(storage: TrackerStorage, config: AppConfig): http.Server {
-  const server = http.createServer(createDashboardRequestHandler(storage));
+export function startDashboardServer(
+  storage: TrackerStorage,
+  config: AppConfig,
+  jkt48Connect?: Jkt48ConnectService
+): http.Server {
+  const server = http.createServer(createDashboardRequestHandler(storage, jkt48Connect));
   server.listen(config.dashboardPort, config.dashboardHost, () => {
     console.log(`[Dashboard] Analytics server aktif di http://${config.dashboardHost}:${config.dashboardPort}`);
   });

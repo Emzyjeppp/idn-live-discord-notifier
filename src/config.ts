@@ -97,6 +97,7 @@ export function loadConfig(): AppConfig {
     60,
     5
   );
+  const jkt48ConnectApiKey = process.env.JKT48CONNECT_API_KEY?.trim() || "";
 
   return {
     webhookUrl,
@@ -108,6 +109,7 @@ export function loadConfig(): AppConfig {
     dashboardEnabled,
     dashboardPort,
     dashboardHost,
-    profileSyncMinutes
+    profileSyncMinutes,
+    jkt48ConnectApiKey
   };
 }

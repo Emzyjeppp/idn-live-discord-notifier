@@ -85,6 +85,7 @@ export interface AppConfig {
   dashboardPort: number;
   dashboardHost: string;
   profileSyncMinutes: number;
+  jkt48ConnectApiKey: string;
 }
 
 export type SessionStatus = "live" | "ended";

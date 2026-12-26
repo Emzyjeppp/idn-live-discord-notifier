@@ -1,0 +1,162 @@
+type ApiResource = "members" | "live" | "recent" | "theater" | "events" | "news" | "birthday";
+
+interface CacheEntry {
+  value: unknown;
+  expiresAt: number;
+}
+
+const RESOURCE_PATHS: Record<ApiResource, string> = {
+  members: "/api/jkt48/members",
+  live: "/api/jkt48/live",
+  recent: "/api/jkt48/recent",
+  theater: "/api/jkt48/theater",
+  events: "/api/jkt48/events",
+  news: "/api/jkt48/news",
+  birthday: "/api/jkt48/birthday"
+};
+
+const RESOURCE_TTLS: Record<ApiResource, number> = {
+  members: 24 * 60 * 60 * 1000,
+  live: 2 * 60 * 60 * 1000,
+  recent: 4 * 60 * 60 * 1000,
+  theater: 6 * 60 * 60 * 1000,
+  events: 6 * 60 * 60 * 1000,
+  news: 6 * 60 * 60 * 1000,
+  birthday: 12 * 60 * 60 * 1000
+};
+
+export interface Jkt48ConnectSnapshot {
+  enabled: boolean;
+  fetchedAt: string | null;
+  resources: Partial<Record<ApiResource, unknown>>;
+  errors: Partial<Record<ApiResource, string>>;
+}
+
+export class Jkt48ConnectService {
+  private readonly cache = new Map<string, CacheEntry>();
+  private readonly targetKeys: Set<string>;
+
+  constructor(private readonly apiKey: string, targetStreamers: string[]) {
+    this.targetKeys = new Set(targetStreamers.map(Jkt48ConnectService.normalizeIdentity).filter(Boolean));
+  }
+
+  isEnabled(): boolean {
+    return this.apiKey.length > 0;
+  }
+
+  async getSnapshot(): Promise<Jkt48ConnectSnapshot> {
+    if (!this.isEnabled()) {
+      return { enabled: false, fetchedAt: null, resources: {}, errors: {} };
+    }
+
+    const resources: Jkt48ConnectSnapshot["resources"] = {};
+    const errors: Jkt48ConnectSnapshot["errors"] = {};
+    let requestCount = 0;
+    for (const resource of Object.keys(RESOURCE_PATHS) as ApiResource[]) {
+      try {
+        if (requestCount > 0) await new Promise((resolve) => setTimeout(resolve, 300));
+        requestCount += 1;
+        const value = await this.getResource(resource);
+        resources[resource] = resource === "members" || resource === "live" || resource === "recent"
+          ? this.filterToTargets(value)
+          : value;
+      } catch (error) {
+        errors[resource] = error instanceof Error ? error.message : "Request gagal";
+      }
+    }
+
+    return {
+      enabled: true,
+      fetchedAt: new Date().toISOString(),
+      resources,
+      errors
+    };
+  }
+
+  async getRecentDetail(dataId: string): Promise<unknown> {
+    if (!this.isEnabled()) throw new Error("JKT48CONNECT_API_KEY belum diatur di environment server.");
+    if (!/^[a-zA-Z0-9_-]{1,120}$/.test(dataId)) throw new Error("ID siaran tidak valid.");
+    const cacheKey = `recent-detail:${dataId}`;
+    const cached = this.getCached(cacheKey);
+    if (cached !== undefined) return cached;
+
+    const value = await this.request(`/v1/live/recent/${encodeURIComponent(dataId)}`, "https://api.jkt48connect.com");
+    this.cache.set(cacheKey, { value, expiresAt: Date.now() + RESOURCE_TTLS.recent });
+    return value;
+  }
+
+  private async getResource(resource: ApiResource): Promise<unknown> {
+    const cached = this.getCached(resource);
+    if (cached !== undefined) return cached;
+    const value = await this.request(RESOURCE_PATHS[resource]);
+    this.cache.set(resource, { value, expiresAt: Date.now() + RESOURCE_TTLS[resource] });
+    return value;
+  }
+
+  private filterToTargets(value: unknown): unknown {
+    if (this.targetKeys.size === 0) return value;
+    if (Array.isArray(value)) return value.filter((item) => this.matchesTarget(item));
+    if (!value || typeof value !== "object") return value;
+
+    const object = value as Record<string, unknown>;
+    for (const key of ["data", "items", "results", "members", "streams", "events", "records"]) {
+      const nested = object[key];
+      if (Array.isArray(nested)) return { ...object, [key]: nested.filter((item) => this.matchesTarget(item)) };
+      if (nested && typeof nested === "object") {
+        const filtered = this.filterToTargets(nested);
+        if (filtered !== nested) return { ...object, [key]: filtered };
+      }
+    }
+    return value;
+  }
+
+  private matchesTarget(value: unknown): boolean {
+    if (!value || typeof value !== "object") return false;
+    const item = value as Record<string, unknown>;
+    const identities = [
+      item.username, item.slug, item.handle, item.member_username, item.creator_username,
+      item.name, item.member_name, item.creator_name
+    ];
+    for (const nestedKey of ["member", "creator", "member_info", "user"]) {
+      const nested = item[nestedKey];
+      if (nested && typeof nested === "object") {
+        const profile = nested as Record<string, unknown>;
+        identities.push(profile.username, profile.slug, profile.handle, profile.name, profile.full_name);
+      }
+    }
+    return identities.some((identity) => {
+      if (typeof identity !== "string") return false;
+      const normalized = Jkt48ConnectService.normalizeIdentity(identity);
+      return normalized.length > 0 && this.targetKeys.has(normalized);
+    });
+  }
+
+  private static normalizeIdentity(value: string): string {
+    return value
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/^@/, "")
+      .replace(/^jkt48[_ -]?/, "")
+      .replace(/[_ -]?jkt48$/, "")
+      .replace(/[^a-z0-9]/g, "");
+  }
+
+  private getCached(key: string): unknown | undefined {
+    const entry = this.cache.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= Date.now()) {
+      this.cache.delete(key);
+      return undefined;
+    }
+    return entry.value;
+  }
+
+  private async request(path: string, baseUrl = "https://v2.jkt48connect.com"): Promise<unknown> {
+    const url = new URL(path, baseUrl);
+    url.searchParams.set("apikey", this.apiKey);
+    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) throw new Error(`JKT48Connect HTTP ${response.status}`);
+    return response.json();
+  }
+}

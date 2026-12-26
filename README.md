@@ -34,11 +34,14 @@ Configured via `.env` (with `config.json` as fallback).
 | `DASHBOARD_HOST` | `127.0.0.1` (or `0.0.0.0` if `PORT` is set) | Bind host for dashboard HTTP server |
 | `DASHBOARD_PORT` | `3000` (falls back to `PORT`) | Port for dashboard HTTP server |
 | `PROFILE_SYNC_MINUTES` | `60` | Interval in minutes for creator follower snapshot sync |
+| `JKT48CONNECT_API_KEY` | `""` | Optional server-side key for JKT48Connect dashboard data; never expose it in browser code or commit it |
 | `CLOUDFLARED_TUNNEL_TOKEN` | `""` | Optional remotely-managed Cloudflare Tunnel token; when set, the app downloads and starts the Linux connector beside the bot |
 
 `TARGET_STREAMERS` merges with `targetStreamers` in `config.json`. Environment variables override `config.json` values.
 
 For JKT48Connect Cloud, leave the panel's **Perintah start** on automatic and store the Cloudflare Tunnel token in the server's private `app/.env` as `CLOUDFLARED_TUNNEL_TOKEN`. On Linux, the app downloads the official standalone `cloudflared` binary into the directory containing the SQLite database and starts it alongside the bot. Cloudflare's published application route should target `http://localhost:<PORT>` (currently port `30000`). Never commit or share the tunnel token. The built-in dashboard does not provide login authentication; protect the public hostname with Cloudflare Access before sharing it.
+
+When `JKT48CONNECT_API_KEY` is configured, the dashboard also shows JKT48Connect member profiles, cross-platform live streams, recent-live viewer rankings, gift details on demand, and theater/event/news/birthday data. Requests are made by the server and cached in memory (members: 24 hours, live: 2 hours, recent live and details: 4 hours, agenda: 6–12 hours) to limit API usage. Existing IDN Live notifications and end-live recap continue to use the app's own tracker.
 
 ## Run
 

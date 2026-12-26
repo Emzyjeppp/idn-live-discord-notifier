@@ -1,6 +1,7 @@
 import { loadConfig } from "./config.js";
 import { startCloudflareTunnel } from "./services/cloudflare-tunnel.js";
 import { startDashboardServer } from "./services/dashboard.js";
+import { Jkt48ConnectService } from "./services/jkt48connect.js";
 import { NotifierCoordinator } from "./services/notifier.js";
 import { TrackerStorage } from "./services/storage.js";
 
@@ -30,7 +31,11 @@ async function main() {
 
   const storage = new TrackerStorage(config.dbPath);
   const coordinator = new NotifierCoordinator(storage);
-  const dashboardServer = config.dashboardEnabled ? startDashboardServer(storage, config) : null;
+  const jkt48Connect = config.jkt48ConnectApiKey
+    ? new Jkt48ConnectService(config.jkt48ConnectApiKey, config.targetStreamers)
+    : undefined;
+  console.log(`[Info] Integrasi JKT48Connect: ${jkt48Connect ? "aktif" : "nonaktif (API key belum diatur)"}.`);
+  const dashboardServer = config.dashboardEnabled ? startDashboardServer(storage, config, jkt48Connect) : null;
 
   console.log("[Info] Memulai pemeriksaan awal...");
   await coordinator.check(config);
