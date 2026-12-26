@@ -217,7 +217,7 @@ export class Jkt48ConnectService {
     if (resource === "live") value = await this.getLiveResources();
     else if (resource === "upcoming") value = await this.getUpcomingResources();
     else if (resource === "social") value = await this.getSocialResources();
-    else value = await this.request(RESOURCE_PATHS[resource]);
+    else value = await this.request(RESOURCE_PATHS[resource], resource === "weekly");
     this.cache.set(resource, { value, expiresAt: Date.now() + RESOURCE_TTLS[resource] });
     return value;
   }
@@ -390,8 +390,9 @@ export class Jkt48ConnectService {
     return entry.value;
   }
 
-  private async request(path: string): Promise<unknown> {
+  private async request(path: string, includeQueryApiKey = false): Promise<unknown> {
     const url = new URL(path, "https://api.jkt48connect.app");
+    if (includeQueryApiKey) url.searchParams.set("api_key", this.apiKey);
     const response = await fetch(url, {
       headers: { "X-API-Key": this.apiKey, Accept: "application/json" },
       signal: AbortSignal.timeout(15_000)
