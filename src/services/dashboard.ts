@@ -470,6 +470,14 @@ function renderDashboardHtml(): string {
     .member-profile-label { margin-bottom: 4px; color: var(--muted); font-size: 0.7rem; }
     .member-profile-value { overflow-wrap: anywhere; font-size: 0.84rem; }
     .member-profile-value a { color: #8bbcff; }
+    .member-profile-section { margin-top: 18px; }
+    .member-profile-section h4 { margin: 0 0 9px; font-size: 0.82rem; color: var(--muted); }
+    .member-profile-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .member-profile-stat { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); }
+    .member-profile-stat-label { margin-bottom: 4px; color: var(--muted); font-size: 0.7rem; }
+    .member-profile-stat-value { overflow-wrap: anywhere; font-size: 0.84rem; }
+    .member-profile-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .member-profile-link { display: inline-flex; padding: 8px 11px; color: #8bbcff; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; text-decoration: none; font-size: 0.82rem; }
     .member-profile-wide { grid-column: 1 / -1; }
     @media (max-width: 560px) {
       .member-profile-grid { grid-template-columns: 1fr; }
@@ -860,33 +868,29 @@ function renderDashboardHtml(): string {
       return record && typeof record === "object" && !Array.isArray(record) ? record : {};
     }
 
-    function jkcProfileText(value) {
-      if (value === null || value === undefined || value === "") return "";
-      if (typeof value === "boolean") return value ? "Ya" : "Tidak";
-      if (typeof value === "string" || typeof value === "number") {
-        const text = String(value);
-        const normalized = text.toLowerCase();
-        if (normalized.startsWith("http://") || normalized.startsWith("https://")) {
-          return '<a href="' + esc(text) + '" target="_blank" rel="noreferrer">Buka tautan</a>';
-        }
-        return esc(text);
-      }
-      if (Array.isArray(value)) {
-        return value.map((item) => {
-          if (item && typeof item === "object") {
-            const label = jkcValue(item, ["name", "title", "platform", "username", "handle"], "");
-            const link = jkcValue(item, ["url", "link", "href"], "");
-            if (link) return jkcProfileText(link) + (label ? " · " + esc(label) : "");
-            return label ? esc(label) : "";
-          }
-          return jkcProfileText(item);
-        }).filter(Boolean).join(" · ");
-      }
-      return Object.entries(value).map(([key, item]) => {
-        const normalized = typeof item === "string" ? item.toLowerCase() : "";
-        const link = normalized.startsWith("http://") || normalized.startsWith("https://");
-        return '<span><b>' + esc(key.replace(/[_-]+/g, " ")) + ":</b> " + (link ? jkcProfileText(item) : esc(String(item ?? ""))) + "</span>";
-      }).filter(Boolean).join("<br>");
+    function jkcIsHttpUrl(value) {
+      if (typeof value !== "string") return false;
+      const normalized = value.toLowerCase();
+      return normalized.startsWith("http://") || normalized.startsWith("https://");
+    }
+
+    function jkcProfileDate(value, includeTime = false) {
+      if (!value) return "";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      return date.toLocaleString("id-ID", includeTime
+        ? { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
+        : { timeZone: "Asia/Jakarta", day: "numeric", month: "long", year: "numeric" });
+    }
+
+    function jkcProfileDuration(value) {
+      const raw = Number(value);
+      if (!Number.isFinite(raw) || raw <= 0) return "";
+      let seconds = Math.round(raw / 1000);
+      const hours = Math.floor(seconds / 3600);
+      seconds %= 3600;
+      const minutes = Math.floor(seconds / 60);
+      return (hours ? hours + "j " : "") + minutes + "m";
     }
 
     async function openJkcMember(memberId, button) {
@@ -913,30 +917,41 @@ function renderDashboardHtml(): string {
         const name = jkcValue(profile, ["name", "full_name", "member_name"], selected ? jkcMemberName(selected) : "Profil member");
         const image = jkcValue(profile, ["img", "img_alt", "image", "avatar", "photo"], selected ? jkcValue(selected, ["img", "img_alt", "image", "avatar", "photo"], "") : "");
         const nickname = jkcValue(profile, ["nickname"], Array.isArray(profile.nicknames) ? profile.nicknames.join(", ") : selected ? (selected.nicknames || []).join(", ") : "");
-        const bio = jkcValue(profile, ["bio", "biography", "description", "about", "profile_description"], "");
-        const omitted = new Set(["_id", "id", "name", "full_name", "member_name", "img", "img_alt", "image", "avatar", "photo", "bio", "biography", "description", "about", "profile_description", "nicknames", "socials"]);
-        const entries = [];
-        for (const [key, value] of Object.entries(profile)) {
-          if (omitted.has(key) || value === null || value === undefined || value === "") continue;
-          if (typeof value === "object" && !Array.isArray(value)) {
-            for (const [nestedKey, nestedValue] of Object.entries(value)) {
-              if (nestedValue === null || nestedValue === undefined || nestedValue === "") continue;
-              entries.push([key.replace(/[_-]+/g, " ") + " · " + nestedKey.replace(/[_-]+/g, " "), nestedValue]);
-            }
-          } else {
-            entries.push([key.replace(/[_-]+/g, " "), value]);
-          }
-        }
         const status = jkcValue(profile, ["status"], profile.is_graduate ? "Alumni" : "Member aktif");
-        const summary = [["Status", status], ["Nickname", nickname]].filter(([, value]) => value);
-        const allEntries = [...summary, ...entries];
-        const fields = allEntries.map(([label, value]) => '<div class="member-profile-item"><div class="member-profile-label">' + esc(label) + '</div><div class="member-profile-value">' + jkcProfileText(value) + "</div></div>").join("");
+        const bio = jkcValue(profile, ["bio", "biography", "description", "about", "profile_description", "jikosokai"], "");
+        const birthday = jkcProfileDate(jkcValue(profile, ["birthdate", "birthday", "birth_date"], ""));
+        const facts = [
+          ["Status", status], ["Ulang tahun", birthday],
+          ["Tinggi badan", jkcValue(profile, ["height"], "")],
+          ["Golongan darah", jkcValue(profile, ["bloodType", "blood_type"], "")],
+          ["Generasi", jkcValue(profile, ["generation", "gen"], "")]
+        ].filter(([, value]) => value);
+        const fields = facts.map(([label, value]) => '<div class="member-profile-item"><div class="member-profile-label">' + esc(label) + '</div><div class="member-profile-value">' + esc(String(value)) + "</div></div>").join("");
+        const stats = profile.stats && typeof profile.stats === "object" ? profile.stats : {};
+        const totalLive = stats.total_live && typeof stats.total_live === "object" ? stats.total_live : {};
+        const mostGift = stats.most_gift && typeof stats.most_gift === "object" ? stats.most_gift : {};
+        const longestLive = stats.longest_live && typeof stats.longest_live === "object" ? stats.longest_live : {};
+        const lastLive = stats.last_live && typeof stats.last_live === "object" ? stats.last_live : {};
+        const lastLiveDate = lastLive.date && typeof lastLive.date === "object" ? lastLive.date : {};
+        const lastStart = jkcProfileDate(lastLiveDate.start, true);
+        const lastEnd = jkcProfileDate(lastLiveDate.end, true);
+        const statFacts = [
+          ["Total siaran", [totalLive.showroom != null ? "SHOWROOM " + fmtNum(totalLive.showroom) : "", totalLive.idn != null ? "IDN " + fmtNum(totalLive.idn) : ""].filter(Boolean).join(" · ")],
+          ["Gift terbanyak", mostGift.gift != null ? fmtNum(mostGift.gift) : ""],
+          ["Siaran terlama", jkcProfileDuration(longestLive.duration)],
+          ["Siaran terakhir", lastStart ? lastStart + (lastEnd ? " – " + lastEnd + " WIB" : " WIB") : ""]
+        ].filter(([, value]) => value);
+        const statMarkup = statFacts.map(([label, value]) => '<div class="member-profile-stat"><div class="member-profile-stat-label">' + esc(label) + '</div><div class="member-profile-stat-value">' + esc(String(value)) + "</div></div>").join("");
+        const socials = (Array.isArray(profile.socials) ? profile.socials : []).filter((item) => item && jkcIsHttpUrl(item.url));
+        const socialMarkup = socials.map((item) => '<a class="member-profile-link" href="' + esc(item.url) + '" target="_blank" rel="noreferrer">' + esc(item.title || "Media sosial") + " ↗</a>").join("");
         titleEl.textContent = name;
         statusEl.textContent = "Profil lengkap dari JKT48Connect";
         content.innerHTML = '<div class="member-profile-hero">' + (image ? '<img src="' + esc(image) + '" alt="" />' : "") +
           '<div><h3>' + esc(name) + '</h3><div class="member-profile-nick">' + esc(nickname ? "" + nickname : status) + "</div></div></div>" +
-          (bio ? '<p class="member-profile-bio">' + esc(bio) + "</p>" : "") +
-          (fields ? '<div class="member-profile-grid">' + fields + "</div>" : '<div class="inline-empty">API tidak mengembalikan biodata tambahan untuk member ini.</div>');
+          (bio ? '<p class="member-profile-bio">' + esc(bio) + "</p>" : '<p class="member-profile-bio section-sub">Bio resmi belum tersedia dari API.</p>') +
+          (fields ? '<div class="member-profile-grid">' + fields + "</div>" : "") +
+          (statMarkup ? '<section class="member-profile-section"><h4>Statistik siaran</h4><div class="member-profile-stats">' + statMarkup + "</div></section>" : "") +
+          (socialMarkup ? '<section class="member-profile-section"><h4>Tautan</h4><div class="member-profile-links">' + socialMarkup + "</div></section>" : "");
       } catch (error) {
         statusEl.textContent = "Profil gagal dimuat";
         content.innerHTML = '<div class="inline-empty">' + esc(error.message || "Gagal mengambil profil member") + "</div>";
