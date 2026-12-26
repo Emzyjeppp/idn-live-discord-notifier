@@ -1095,7 +1095,8 @@ function renderDashboardHtml(): string {
         container.innerHTML = jkcTable(["Platform", "Member", "Update", "Waktu", "Tautan"], shown.map(({ platform, item }) => {
           const link = jkcValue(item, ["url", "permalink", "post_url", "tweet_url", "link"], "");
           return "<tr><td>" + esc(platform === "x" ? "X" : platform === "instagram" ? "Instagram" : "TikTok") + "</td>" +
-            "<td>" + esc(jkcMemberName(item)) + "</td><td class=\"truncate\">" + esc(jkcValue(item, ["text", "caption", "title", "description"], "Update baru")) + "</td>" +
+            "<td>" + esc(jkcMemberName(item)) + "</td>" +
+            '<td class="truncate">' + esc(jkcValue(item, ["text", "caption", "title", "description"], "Update baru")) + "</td>" +
             "<td>" + esc(fmtDate(jkcValue(item, ["created_at", "published_at", "timestamp", "date"], ""))) + "</td>" +
             "<td>" + (jkcIsHttpUrl(link) ? '<a class=\"member-profile-link\" href=\"' + esc(link) + '\" target=\"_blank\" rel=\"noreferrer\">Buka ↗</a>' : "-") + "</td></tr>";
         }));
