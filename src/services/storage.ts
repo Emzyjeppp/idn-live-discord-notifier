@@ -42,6 +42,7 @@ interface RawSessionRow {
   start_notified: number;
   end_notified: number;
   comment_count: number;
+  total_gift_count: number;
   total_gold: number;
   chat_tracked: number;
 }
@@ -81,6 +82,7 @@ function mapSessionRow(row: RawSessionRow): LiveSessionRecord {
     startNotified: row.start_notified === 1,
     endNotified: row.end_notified === 1,
     commentCount: isTracked ? row.comment_count : null,
+    totalGiftCount: isTracked ? row.total_gift_count : null,
     totalGold: isTracked ? row.total_gold : null
   };
 }
@@ -145,6 +147,7 @@ export class TrackerStorage {
         start_notified INTEGER NOT NULL DEFAULT 0,
         end_notified INTEGER NOT NULL DEFAULT 0,
         comment_count INTEGER NOT NULL DEFAULT 0,
+        total_gift_count INTEGER NOT NULL DEFAULT 0,
         total_gold INTEGER NOT NULL DEFAULT 0,
         chat_tracked INTEGER NOT NULL DEFAULT 0
       );
@@ -190,6 +193,7 @@ export class TrackerStorage {
     const existing = new Set(columns.map((c) => c.name));
     const additions: Array<[string, string]> = [
       ["comment_count", "INTEGER NOT NULL DEFAULT 0"],
+      ["total_gift_count", "INTEGER NOT NULL DEFAULT 0"],
       ["total_gold", "INTEGER NOT NULL DEFAULT 0"],
       ["chat_tracked", "INTEGER NOT NULL DEFAULT 0"]
     ];
@@ -197,6 +201,15 @@ export class TrackerStorage {
       if (!existing.has(col)) {
         this.db.exec(`ALTER TABLE live_sessions ADD COLUMN ${col} ${def};`);
       }
+    }
+    if (!existing.has("total_gift_count")) {
+      this.db.exec(`
+        UPDATE live_sessions
+        SET total_gift_count = COALESCE(
+          (SELECT SUM(gift_count) FROM session_gift_stats WHERE session_slug = live_sessions.slug),
+          0
+        )
+      `);
     }
   }
 
@@ -373,7 +386,9 @@ export class TrackerStorage {
     const cleanSenderName = senderName.trim() || "Anonim";
 
     this.db
-      .prepare("UPDATE live_sessions SET total_gold = total_gold + ?, chat_tracked = 1 WHERE slug = ?")
+      .prepare(
+        "UPDATE live_sessions SET total_gold = total_gold + ?, total_gift_count = total_gift_count + 1, chat_tracked = 1 WHERE slug = ?"
+      )
       .run(safeGold, slug);
 
     this.db
@@ -398,7 +413,7 @@ export class TrackerStorage {
   }
 
   public enrichSessionChatStats(session: LiveSessionRecord): LiveSessionRecord {
-    if (session.commentCount == null && session.totalGold == null) {
+    if (session.commentCount == null && session.totalGiftCount == null && session.totalGold == null) {
       return session;
     }
 
@@ -594,7 +609,10 @@ export class TrackerStorage {
           SUM(CASE WHEN status = 'live' THEN 1 ELSE 0 END) AS active_count,
           SUM(CASE WHEN status = 'ended' THEN 1 ELSE 0 END) AS ended_sessions,
           COALESCE(SUM(duration_seconds), 0) AS total_duration_seconds,
-          COALESCE(MAX(peak_view_count), 0) AS highest_peak_view_count
+          COALESCE(MAX(peak_view_count), 0) AS highest_peak_view_count,
+          COALESCE(SUM(CASE WHEN chat_tracked = 1 THEN comment_count ELSE 0 END), 0) AS total_comments,
+          COALESCE(SUM(CASE WHEN chat_tracked = 1 THEN total_gift_count ELSE 0 END), 0) AS total_gift_count,
+          COALESCE(SUM(CASE WHEN chat_tracked = 1 THEN total_gold ELSE 0 END), 0) AS total_gold
         FROM live_sessions
       `)
       .get() as {
@@ -603,6 +621,9 @@ export class TrackerStorage {
         ended_sessions: number | null;
         total_duration_seconds: number;
         highest_peak_view_count: number;
+        total_comments: number;
+        total_gift_count: number;
+        total_gold: number;
       };
 
     const creatorCountRow = this.db
@@ -628,7 +649,10 @@ export class TrackerStorage {
         endedSessions: summaryRow.ended_sessions ?? 0,
         totalDurationSeconds: summaryRow.total_duration_seconds,
         highestPeakViewCount: summaryRow.highest_peak_view_count,
-        trackedCreators: creatorCountRow.count
+        trackedCreators: creatorCountRow.count,
+        totalComments: summaryRow.total_comments,
+        totalGiftCount: summaryRow.total_gift_count,
+        totalGold: summaryRow.total_gold
       },
       activeSessions,
       recentSessions
@@ -696,6 +720,9 @@ export class TrackerStorage {
           COALESCE(MAX(s.peak_view_count), 0) AS max_peak_view_count,
           COALESCE(AVG(NULLIF(s.avg_view_count, 0)), 0) AS avg_view_count,
           MAX(s.live_at) AS last_live_at,
+          COALESCE(SUM(CASE WHEN s.chat_tracked = 1 THEN s.comment_count ELSE 0 END), 0) AS total_comments,
+          COALESCE(SUM(CASE WHEN s.chat_tracked = 1 THEN s.total_gift_count ELSE 0 END), 0) AS total_gift_count,
+          COALESCE(SUM(CASE WHEN s.chat_tracked = 1 THEN s.total_gold ELSE 0 END), 0) AS total_gold,
           c.follower_count
         FROM creators c
         LEFT JOIN live_sessions s ON s.creator_username = c.username
@@ -711,6 +738,9 @@ export class TrackerStorage {
         max_peak_view_count: number;
         avg_view_count: number;
         last_live_at: string | null;
+        total_comments: number;
+        total_gift_count: number;
+        total_gold: number;
         follower_count: number | null;
       }>;
 
@@ -736,7 +766,10 @@ export class TrackerStorage {
         avgViewCount: Math.round(row.avg_view_count),
         lastLiveAt: row.last_live_at,
         followerCount: row.follower_count,
-        followerDelta
+        followerDelta,
+        totalComments: row.total_comments,
+        totalGiftCount: row.total_gift_count,
+        totalGold: row.total_gold
       };
     });
   }

@@ -125,6 +125,7 @@ export interface LiveSessionRecord {
   startNotified: boolean;
   endNotified: boolean;
   commentCount?: number | null;
+  totalGiftCount?: number | null;
   totalGold?: number | null;
   topGifts?: TopGiftItem[];
   topGifters?: TopGifterItem[];
@@ -167,6 +168,9 @@ export interface CreatorAnalyticsRow {
   lastLiveAt: string | null;
   followerCount: number | null;
   followerDelta: number | null;
+  totalComments: number;
+  totalGiftCount: number;
+  totalGold: number;
 }
 
 export interface HourlyDistributionItem {
@@ -191,6 +195,9 @@ export interface DashboardOverview {
     totalDurationSeconds: number;
     highestPeakViewCount: number;
     trackedCreators: number;
+    totalComments: number;
+    totalGiftCount: number;
+    totalGold: number;
   };
   activeSessions: LiveSessionRecord[];
   recentSessions: LiveSessionRecord[];

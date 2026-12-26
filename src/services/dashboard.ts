@@ -110,6 +110,13 @@ function renderDashboardHtml(): string {
       transition: background 180ms var(--ease), border-color 180ms var(--ease);
     }
     .btn:hover { background: var(--surface-hover); border-color: var(--accent); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-primary:hover { background: #d80f41; border-color: #d80f41; }
     .btn:focus-visible, select:focus-visible, input:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
@@ -118,7 +125,9 @@ function renderDashboardHtml(): string {
     /* Open Metric Strip (No card grid) */
     .metric-strip {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--border);
       border-top: 1px solid var(--border);
       border-bottom: 1px solid var(--border);
       margin-bottom: 36px;
@@ -127,15 +136,8 @@ function renderDashboardHtml(): string {
       .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .metric-item {
-      padding: 18px 20px 18px 0;
-    }
-    .metric-item + .metric-item {
-      padding-left: 20px;
-      border-left: 1px solid var(--border);
-    }
-    @media (max-width: 820px) {
-      .metric-item + .metric-item { border-left: none; padding-left: 0; }
-      .metric-item { border-bottom: 1px solid var(--border); padding: 14px 12px 14px 0; }
+      background: var(--bg);
+      padding: 16px 18px;
     }
     .metric-label {
       font-size: 0.8rem;
@@ -144,12 +146,19 @@ function renderDashboardHtml(): string {
     }
     .metric-val {
       margin-top: 6px;
-      font-size: 1.75rem;
+      font-size: 1.65rem;
       font-weight: 700;
       letter-spacing: -0.02em;
       font-family: var(--mono);
       font-variant-numeric: tabular-nums;
       color: var(--text);
+    }
+    .metric-sub {
+      margin-top: 4px;
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
     }
     .metric-val.is-muted {
       color: var(--dim);
@@ -331,6 +340,16 @@ function renderDashboardHtml(): string {
       background: var(--ok-soft);
       color: var(--ok);
     }
+    .record-kind {
+      display: inline-flex;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.74rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
 
     .two-col {
       display: grid;
@@ -492,6 +511,50 @@ function renderDashboardHtml(): string {
       gap: 12px;
       margin-bottom: 16px;
     }
+    .modal-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 640px) {
+      .modal-stats-grid { grid-template-columns: 1fr; }
+    }
+    .modal-stat-title {
+      margin: 0 0 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .stat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.8rem;
+    }
+    .stat-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .stat-val {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition: none !important; }
     }
@@ -506,7 +569,7 @@ function renderDashboardHtml(): string {
       </div>
       <div class="toolbar">
         <span id="lastUpdated" class="status-pill">Memuat...</span>
-        <button id="refreshBtn" class="btn" type="button">
+        <button id="refreshBtn" class="btn btn-primary" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
             <polyline points="21 3 21 9 15 9"/>
@@ -561,7 +624,7 @@ function renderDashboardHtml(): string {
       <div>
         <div class="section-head">
           <h2 class="section-title">Tren Jam Prime-Time (00-23)</h2>
-          <span class="section-sub">Distribusi jam mulai siaran</span>
+          <span class="section-sub">Sesi mulai (pink) · rata-rata viewers (biru)</span>
         </div>
         <div class="chart-stage" id="primeTimeChart"></div>
       </div>
@@ -588,6 +651,9 @@ function renderDashboardHtml(): string {
               <th class="num">Total Durasi</th>
               <th class="num">Peak Tertinggi</th>
               <th class="num">Rata-rata View</th>
+              <th class="num">Komentar</th>
+              <th class="num">Gift</th>
+              <th class="num">Total Gold</th>
               <th class="num">Followers</th>
               <th style="padding-left:16px;">Terakhir Live</th>
             </tr>
@@ -620,6 +686,9 @@ function renderDashboardHtml(): string {
               <th class="num">Durasi</th>
               <th class="num">Peak</th>
               <th class="num">Avg</th>
+              <th class="num">Komentar</th>
+              <th class="num">Gift</th>
+              <th class="num">Gold</th>
               <th style="padding-left:16px;">Mulai</th>
             </tr>
           </thead>
@@ -653,7 +722,10 @@ function renderDashboardHtml(): string {
   </dialog>
 
   <script>
+    const GOLD_TO_IDR_RATE = 1666;
     const fmtNum = (n) => Number(n || 0).toLocaleString("id-ID");
+    const fmtGold = (n) => fmtNum(n) + "G";
+    const fmtIdrFromGold = (n) => "est. Rp" + fmtNum(Math.round(Number(n || 0) * GOLD_TO_IDR_RATE));
     const fmtDur = (sec) => {
       const s = Math.max(0, Math.floor(sec || 0));
       const h = Math.floor(s / 3600);
@@ -678,10 +750,11 @@ function renderDashboardHtml(): string {
       const container = document.getElementById("primeTimeChart");
       const totalSessions = items.reduce((acc, i) => acc + i.sessionCount, 0);
       const maxSessions = Math.max(1, ...items.map((i) => i.sessionCount));
+      const maxAvgViewers = Math.max(0, ...items.map((i) => i.avgViewCount));
       const w = 620;
       const h = 180;
       const padL = 28;
-      const padR = 8;
+      const padR = 42;
       const padT = 12;
       const padB = 26;
       const chartW = w - padL - padR;
@@ -693,7 +766,9 @@ function renderDashboardHtml(): string {
         const val = ratio === 0 ? "0" : (totalSessions === 0 ? "" : String(Math.round(maxSessions * ratio)));
         return (
           '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - padR) + '" y2="' + y + '" stroke="rgba(255,255,255,0.06)" stroke-dasharray="' + (ratio === 0 ? "" : "3 3") + '" />' +
-          (val ? '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" fill="#667085" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="end">' + val + "</text>" : "")
+          (val ? '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" fill="#667085" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="end">' + val + "</text>" : "") +
+          (ratio === 1 && maxAvgViewers > 0 ? '<text x="' + (w - 2) + '" y="' + (y + 3) + '" fill="#3b82f6" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="end">' + fmtNum(maxAvgViewers) + "</text>" : "") +
+          (ratio === 0 && maxAvgViewers > 0 ? '<text x="' + (w - 2) + '" y="' + (y + 3) + '" fill="#3b82f6" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="end">0</text>' : "")
         );
       }).join("");
 
@@ -713,13 +788,22 @@ function renderDashboardHtml(): string {
         );
       }).join("");
 
+      const avgViewPoints = items.map((item, idx) => {
+        const x = padL + idx * barW + barW / 2;
+        const y = padT + chartH - (item.avgViewCount / Math.max(1, maxAvgViewers)) * chartH;
+        return x.toFixed(1) + "," + y.toFixed(1);
+      }).join(" ");
+      const avgViewLine = maxAvgViewers > 0
+        ? '<polyline fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="' + avgViewPoints + '" />'
+        : "";
+
       const emptyNote = totalSessions === 0
         ? '<text x="' + (padL + chartW / 2) + '" y="' + (padT + chartH / 2) + '" fill="#9aa4b8" font-size="12" text-anchor="middle">Belum ada sesi live terekam — grafik terisi otomatis setelah siaran pertama.</text>'
         : "";
 
       container.innerHTML =
         '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="180" role="img" aria-label="Grafik jam prime-time">' +
-        gridLines + bars + emptyNote +
+        gridLines + bars + avgViewLine + emptyNote +
         "</svg>";
     }
 
@@ -759,16 +843,52 @@ function renderDashboardHtml(): string {
       );
     }
 
+    function renderModalChatStats(session) {
+      const hasChatStats = session.commentCount != null || session.totalGiftCount != null || session.totalGold != null;
+      if (!hasChatStats) {
+        return '<div class="inline-empty" style="margin-top:14px;">Data chatroom (komentar, gift, dan gold) tidak dilacak untuk sesi ini.</div>';
+      }
+
+      const topGiftsHtml = session.topGifts && session.topGifts.length
+        ? '<div class="stat-list">' + session.topGifts.map((g, idx) =>
+            '<div class="stat-row">' +
+            '<span class="stat-name">' + (idx + 1) + ". " + esc(g.name) + " (x" + fmtNum(g.count) + ")</span>" +
+            '<span class="stat-val">' + fmtGold(g.totalGold) + "</span>" +
+            "</div>"
+          ).join("") + "</div>"
+        : '<div class="section-sub">Belum ada gift terekam.</div>';
+
+      const topGiftersHtml = session.topGifters && session.topGifters.length
+        ? '<div class="stat-list">' + session.topGifters.map((g, idx) =>
+            '<div class="stat-row">' +
+            '<span class="stat-name">' + (idx + 1) + ". " + esc(g.name) + "</span>" +
+            '<span class="stat-val">' + fmtGold(g.totalGold) + "</span>" +
+            "</div>"
+          ).join("") + "</div>"
+        : '<div class="section-sub">Belum ada gifter terekam.</div>';
+
+      return (
+        '<div class="modal-stats-grid">' +
+        '<div><h4 class="modal-stat-title">Top Gift</h4>' + topGiftsHtml + "</div>" +
+        '<div><h4 class="modal-stat-title">Top Gifter</h4>' + topGiftersHtml + "</div>" +
+        "</div>"
+      );
+    }
+
     async function openSessionModal(slug) {
       const dialog = document.getElementById("sessionDialog");
       const res = await fetch("/api/sessions/" + encodeURIComponent(slug));
       if (!res.ok) return;
       const data = await res.json();
       const s = data.session;
+      const chatMeta = (s.commentCount != null || s.totalGiftCount != null || s.totalGold != null)
+        ? " | Komentar " + fmtNum(s.commentCount) + " | Gift " + fmtNum(s.totalGiftCount) + " | Gold " + fmtGold(s.totalGold) + " (" + fmtIdrFromGold(s.totalGold) + ")"
+        : "";
       document.getElementById("modalTitle").textContent = s.creatorName + " - " + (s.title || s.slug);
       document.getElementById("modalMeta").textContent =
-        "@" + s.creatorUsername + " | Durasi " + fmtDur(s.durationSeconds) + " | Peak " + fmtNum(s.peakViewCount) + " | Avg " + fmtNum(s.avgViewCount);
+        "@" + s.creatorUsername + " | Durasi " + fmtDur(s.durationSeconds) + " | Peak " + fmtNum(s.peakViewCount) + " | Avg " + fmtNum(s.avgViewCount) + chatMeta;
       document.getElementById("modalChart").innerHTML = renderSampleCurve(data.samples);
+      document.getElementById("modalChatStats").innerHTML = renderModalChatStats(s);
       dialog.showModal();
     }
 
@@ -785,7 +905,7 @@ function renderDashboardHtml(): string {
       const tbody = document.getElementById("sessionRows");
 
       if (!sessions.length) {
-        tbody.innerHTML = '<tr><td colspan="8" style="color:#9aa4b8;">Belum ada sesi siaran yang terekam.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" style="color:#9aa4b8;">Belum ada sesi siaran yang terekam.</td></tr>';
         return;
       }
 
@@ -793,6 +913,10 @@ function renderDashboardHtml(): string {
         const badge = s.status === "live"
           ? '<span class="badge badge-live">LIVE</span>'
           : '<span class="badge badge-ended">SELESAI</span>';
+        const commentsCell = s.commentCount != null ? fmtNum(s.commentCount) : "-";
+        const giftsCell = s.totalGiftCount != null ? fmtNum(s.totalGiftCount) : "-";
+        const goldCell = s.totalGold != null ? fmtGold(s.totalGold) : "-";
+        const goldTitle = s.totalGold != null ? ' title="' + esc(fmtIdrFromGold(s.totalGold)) + '"' : "";
         return (
           '<tr class="clickable" data-slug="' + esc(s.slug) + '">' +
           "<td>" + badge + "</td>" +
@@ -802,6 +926,9 @@ function renderDashboardHtml(): string {
           '<td class="num">' + fmtDur(s.durationSeconds) + "</td>" +
           '<td class="num">' + fmtNum(s.peakViewCount) + "</td>" +
           '<td class="num">' + fmtNum(s.avgViewCount) + "</td>" +
+          '<td class="num">' + commentsCell + "</td>" +
+          '<td class="num">' + giftsCell + "</td>" +
+          '<td class="num"' + goldTitle + ">" + goldCell + "</td>" +
           '<td style="padding-left:16px;">' + fmtDate(s.liveAt) + "</td>" +
           "</tr>"
         );
@@ -1104,6 +1231,10 @@ function renderDashboardHtml(): string {
       }
 
       if (view === "weekly") {
+        if (errors.weekly) {
+          container.innerHTML = '<div class="inline-empty">Rekap mingguan tidak tersedia: API JKT48Connect menolak akses (HTTP 401). Periksa API key atau izin endpoint.</div>';
+          return;
+        }
         const weekly = jkcRows(resources.weekly).filter((item) => jkcMatches(item, false));
         container.innerHTML = jkcTable(["Rank", "Member", "Platform", "Live", "Durasi", "Viewers", "Gift"], weekly.map((item, index) =>
           "<tr><td>" + esc(jkcValue(item, ["rank", "position"], index + 1)) + "</td><td>" + esc(jkcMemberName(item)) + "</td>" +
@@ -1117,13 +1248,24 @@ function renderDashboardHtml(): string {
 
       if (view === "records") {
         const records = jkcRows(resources.records).filter((item) => jkcMatches(item, false));
-        container.innerHTML = jkcTable(["Member", "Platform", "Peak viewers", "Durasi", "Gift", "Nilai"], records.map((item) =>
-          "<tr><td>" + esc(jkcMemberName(item)) + "</td><td>" + esc(jkcPlatform(item) || "-") + "</td>" +
-          "<td>" + fmtNum(jkcValue(item, ["peak_viewers", "peak_view_count", "viewers", "max_viewers"], 0)) + "</td>" +
-          "<td>" + esc(jkcValue(item, ["duration", "longest_live", "duration_text"], "-")) + "</td>" +
-          "<td>" + fmtNum(jkcValue(item, ["gift_total", "total_gift", "gift_count", "total_gold"], 0)) + "</td>" +
-          "<td>" + esc(jkcValue(item, ["rupiah", "total_rupiah", "value"], "-")) + "</td></tr>"
-        ));
+        container.innerHTML = jkcTable(["Rekor", "Member", "Nilai", "Tanggal"], records.map((item) => {
+          const parser = String(jkcValue(item, ["parser"], "")).toLowerCase();
+          const rawValue = jkcValue(item, ["value"], null);
+          const numericValue = Number(rawValue);
+          let displayValue = rawValue == null ? "-" : String(rawValue);
+          if (rawValue != null && Number.isFinite(numericValue)) {
+            if (parser === "duration") displayValue = fmtDur(Math.round(numericValue / 1000));
+            else if (parser === "viewer") displayValue = fmtNum(numericValue) + " penonton";
+            else if (parser === "gift") displayValue = fmtNum(numericValue) + " Gold";
+            else displayValue = fmtNum(numericValue);
+          }
+          const image = jkcValue(item, ["img", "image", "avatar"], "");
+          const name = jkcMemberName(item) || "Tanpa nama";
+          return '<tr><td><span class="record-kind">' + esc(jkcValue(item, ["title", "key"], "Rekor")) + "</span></td>" +
+            '<td><div class="creator-cell">' + (image ? '<img class="avatar" src="' + esc(image) + '" alt="" />' : "") +
+            "<span>" + esc(name) + "</span></div></td>" +
+            '<td class="num">' + esc(displayValue) + "</td><td>" + esc(fmtDate(jkcValue(item, ["date"], ""))) + "</td></tr>";
+        }));
         return;
       }
 
@@ -1177,14 +1319,19 @@ function renderDashboardHtml(): string {
 
       const sum = overview.summary;
       const metrics = [
-        ["Sedang Live", fmtNum(sum.activeCount), sum.activeCount > 0 ? "is-live" : "is-muted"],
-        ["Total Sesi", fmtNum(sum.totalSessions), sum.totalSessions === 0 ? "is-muted" : ""],
-        ["Total Jam Tayang", fmtDur(sum.totalDurationSeconds), sum.totalDurationSeconds === 0 ? "is-muted" : ""],
-        ["Rekor Peak Viewers", fmtNum(sum.highestPeakViewCount), sum.highestPeakViewCount === 0 ? "is-muted" : ""],
-        ["Creator Terpantau", fmtNum(sum.trackedCreators), ""]
+        ["Sedang Live", fmtNum(sum.activeCount), sum.activeCount > 0 ? "is-live" : "is-muted", ""],
+        ["Total Sesi", fmtNum(sum.totalSessions), sum.totalSessions === 0 ? "is-muted" : "", ""],
+        ["Total Jam Tayang", fmtDur(sum.totalDurationSeconds), sum.totalDurationSeconds === 0 ? "is-muted" : "", ""],
+        ["Rekor Peak Viewers", fmtNum(sum.highestPeakViewCount), sum.highestPeakViewCount === 0 ? "is-muted" : "", ""],
+        ["Creator Terpantau", fmtNum(sum.trackedCreators), "", ""],
+        ["Total Komentar", fmtNum(sum.totalComments), sum.totalComments === 0 ? "is-muted" : "", ""],
+        ["Total Gift", fmtNum(sum.totalGiftCount), sum.totalGiftCount === 0 ? "is-muted" : "", ""],
+        ["Total Gold", fmtGold(sum.totalGold), sum.totalGold === 0 ? "is-muted" : "", sum.totalGold > 0 ? fmtIdrFromGold(sum.totalGold) : ""]
       ];
-      document.getElementById("kpiGrid").innerHTML = metrics.map(([label, val, cls]) =>
-        '<div class="metric-item"><div class="metric-label">' + label + '</div><div class="metric-val ' + cls + '">' + val + "</div></div>"
+      document.getElementById("kpiGrid").innerHTML = metrics.map(([label, val, cls, sub]) =>
+        '<div class="metric-item"><div class="metric-label">' + label + '</div><div class="metric-val ' + cls + '">' + val + "</div>" +
+        (sub ? '<div class="metric-sub">' + esc(sub) + "</div>" : "") +
+        "</div>"
       ).join("");
 
       document.getElementById("activeSub").textContent = overview.activeSessions.length + " siaran aktif";
@@ -1210,6 +1357,9 @@ function renderDashboardHtml(): string {
             "<span>View: " + fmtNum(s.lastViewCount) + "</span>" +
             "<span>Peak: " + fmtNum(s.peakViewCount) + "</span>" +
             "<span>" + fmtDur(s.durationSeconds) + "</span>" +
+            (s.commentCount != null ? "<span>Komentar: " + fmtNum(s.commentCount) + "</span>" : "") +
+            (s.totalGiftCount != null ? "<span>Gift: " + fmtNum(s.totalGiftCount) + "</span>" : "") +
+            (s.totalGold != null ? "<span>Gold: " + fmtGold(s.totalGold) + "</span>" : "") +
             "</div>" +
             "</div></a>"
           );
@@ -1233,7 +1383,7 @@ function renderDashboardHtml(): string {
       const creatorBody = document.getElementById("creatorRows");
       const creators = analytics.creatorLeaderboard || [];
       if (!creators.length) {
-        creatorBody.innerHTML = '<tr><td colspan="7" style="color:#9aa4b8;">Belum ada creator terekam.</td></tr>';
+        creatorBody.innerHTML = '<tr><td colspan="10" style="color:#9aa4b8;">Belum ada creator terekam.</td></tr>';
       } else {
         creatorBody.innerHTML = creators.map((c) => {
           const deltaBadge = c.followerDelta && c.followerDelta !== 0
@@ -1241,6 +1391,7 @@ function renderDashboardHtml(): string {
             : "";
           const followers = c.followerCount !== null ? fmtNum(c.followerCount) + deltaBadge : "-";
           const avatar = c.avatar ? '<img class="avatar" src="' + esc(c.avatar) + '" alt="" />' : "";
+          const goldTitle = c.totalGold > 0 ? ' title="' + esc(fmtIdrFromGold(c.totalGold)) + '"' : "";
           return (
             "<tr>" +
             '<td><div class="creator-cell">' + avatar + '<div><div>' + esc(c.name) + '</div><div class="creator-handle">@' + esc(c.username) + "</div></div></div></td>" +
@@ -1248,6 +1399,9 @@ function renderDashboardHtml(): string {
             '<td class="num">' + fmtDur(c.totalDurationSeconds) + "</td>" +
             '<td class="num">' + fmtNum(c.maxPeakViewCount) + "</td>" +
             '<td class="num">' + fmtNum(c.avgViewCount) + "</td>" +
+            '<td class="num">' + fmtNum(c.totalComments) + "</td>" +
+            '<td class="num">' + fmtNum(c.totalGiftCount) + "</td>" +
+            '<td class="num"' + goldTitle + ">" + fmtGold(c.totalGold) + "</td>" +
             '<td class="num">' + followers + "</td>" +
             '<td style="padding-left:16px;">' + fmtDate(c.lastLiveAt) + "</td>" +
             "</tr>"

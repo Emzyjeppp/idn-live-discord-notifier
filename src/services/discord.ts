@@ -163,9 +163,14 @@ export function buildEndLiveEmbed(session: LiveSessionRecord, podium: Jkt48Conne
       inline: true
     },
     {
+      name: "\u{1F381} Total Gift",
+      value: session.totalGiftCount != null ? session.totalGiftCount.toLocaleString("id-ID") : "-",
+      inline: true
+    },
+    {
       name: "\u{1F4B0} Total Gold",
       value: session.totalGold != null ? formatGoldWithIdr(session.totalGold) : "-",
-      inline: true
+      inline: false
     }
   ];
 
