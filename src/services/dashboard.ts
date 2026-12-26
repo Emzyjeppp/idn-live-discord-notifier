@@ -865,7 +865,8 @@ function renderDashboardHtml(): string {
       if (typeof value === "boolean") return value ? "Ya" : "Tidak";
       if (typeof value === "string" || typeof value === "number") {
         const text = String(value);
-        if (/^https?:\/\//i.test(text)) {
+        const normalized = text.toLowerCase();
+        if (normalized.startsWith("http://") || normalized.startsWith("https://")) {
           return '<a href="' + esc(text) + '" target="_blank" rel="noreferrer">Buka tautan</a>';
         }
         return esc(text);
@@ -882,7 +883,8 @@ function renderDashboardHtml(): string {
         }).filter(Boolean).join(" · ");
       }
       return Object.entries(value).map(([key, item]) => {
-        const link = typeof item === "string" && /^https?:\/\//i.test(item);
+        const normalized = typeof item === "string" ? item.toLowerCase() : "";
+        const link = normalized.startsWith("http://") || normalized.startsWith("https://");
         return '<span><b>' + esc(key.replace(/[_-]+/g, " ")) + ":</b> " + (link ? jkcProfileText(item) : esc(String(item ?? ""))) + "</span>";
       }).filter(Boolean).join("<br>");
     }
