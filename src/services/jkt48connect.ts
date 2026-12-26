@@ -127,7 +127,9 @@ export class Jkt48ConnectService {
 
     const memberIdentities = [
       memberId,
-      this.getString(profile, ["url", "slug", "name", "fullname", "full_name", "nickname"]),
+      ...["url", "slug", "name", "fullname", "full_name", "nickname"]
+        .map((key) => profile[key])
+        .filter((value): value is string => typeof value === "string"),
       ...(Array.isArray(profile.nicknames) ? profile.nicknames.filter((item): item is string => typeof item === "string") : [])
     ];
     const idnUsername = this.targetStreamers.find((target) =>
