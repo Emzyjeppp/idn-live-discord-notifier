@@ -822,7 +822,7 @@ function renderDashboardHtml(): string {
         container.innerHTML = jkcTable(["Member", "Generasi", "Status", "Ulang tahun"], shown.map((m) => {
           const image = jkcValue(m, ["img", "image", "avatar", "photo"], "");
           const avatar = image ? '<img class="avatar" src="' + esc(image) + '" alt="" />' : "";
-          return "<tr><td><div class=\"creator-cell\">" + avatar + "<span>" + esc(jkcMemberName(m)) + "</span></div></td>" +
+          return "<tr><td><div class=\\\"creator-cell\\\">" + avatar + "<span>" + esc(jkcMemberName(m)) + "</span></div></td>" +
             "<td>" + esc(jkcValue(m, ["generation", "gen"], "-")) + "</td>" +
             "<td>" + esc(jkcValue(m, ["status"], m.is_graduate ? "Lulus" : "-")) + "</td>" +
             "<td>" + esc(jkcValue(m, ["birthday", "birth_date"], "-")) + "</td></tr>";
@@ -892,7 +892,7 @@ function renderDashboardHtml(): string {
       container.innerHTML = jkcTable(["Jenis", "Judul/member", "Tanggal", "Info"], filteredAgenda.map(({ kind, item }) =>
         "<tr><td>" + esc(kind) + "</td><td>" + esc(jkcValue(item, ["title", "name", "member_name", "setlist"], "-")) + "</td>" +
         "<td>" + esc(fmtDate(jkcValue(item, ["date", "show_date", "published_at", "birthday"], ""))) + "</td>" +
-        "<td class=\"truncate\">" + esc(jkcValue(item, ["description", "team", "status", "url"], "-")) + "</td></tr>"
+        "<td class=\\\"truncate\\\">" + esc(jkcValue(item, ["description", "team", "status", "url"], "-")) + "</td></tr>"
       ));
     }
 
