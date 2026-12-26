@@ -33,17 +33,19 @@ function renderDashboardHtml(): string {
   <style>
     :root {
       --bg: #0b0d12;
-      --surface: #121620;
-      --surface-hover: #171c28;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --text: #f3f5f8;
-      --muted: #9aa4b8;
-      --dim: #667085;
-      --accent: #e02424;
-      --accent-soft: rgba(224, 36, 36, 0.14);
-      --ok: #10b981;
-      --ok-soft: rgba(16, 185, 129, 0.14);
+      --surface: #151922;
+      --surface-hover: #1b202b;
+      --border: #252b36;
+      --border-strong: #394150;
+      --text: #f4f6fa;
+      --muted: #a7b0c0;
+      --dim: #788296;
+      --accent: #f3124a;
+      --accent-soft: rgba(243, 18, 74, 0.14);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.14);
+      --warning: #f59e0b;
+      --compare: #3b82f6;
       --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -107,7 +109,7 @@ function renderDashboardHtml(): string {
       cursor: pointer;
       transition: background 180ms var(--ease), border-color 180ms var(--ease);
     }
-    .btn:hover { background: var(--surface-hover); border-color: rgba(255, 255, 255, 0.24); }
+    .btn:hover { background: var(--surface-hover); border-color: var(--accent); }
     .btn:focus-visible, select:focus-visible, input:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
@@ -153,7 +155,7 @@ function renderDashboardHtml(): string {
       color: var(--dim);
     }
     .metric-val.is-live {
-      color: #ff6b6b;
+      color: var(--accent);
     }
 
     /* Sections separated by spacing & hairlines, never card-in-card */
@@ -252,7 +254,7 @@ function renderDashboardHtml(): string {
       width: 100%;
       height: 152px;
       object-fit: cover;
-      background: #181c26;
+      background: var(--surface-hover);
       display: block;
     }
     .live-body {
@@ -286,7 +288,7 @@ function renderDashboardHtml(): string {
       height: 24px;
       border-radius: 50%;
       object-fit: cover;
-      background: #232836;
+      background: var(--surface-hover);
       flex-shrink: 0;
     }
     .live-title {
@@ -319,15 +321,15 @@ function renderDashboardHtml(): string {
     }
     .badge-live {
       background: var(--accent-soft);
-      color: #ff7a7a;
+      color: var(--accent);
     }
     .badge-ended {
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--surface-hover);
       color: var(--muted);
     }
     .badge-up {
       background: var(--ok-soft);
-      color: #34d399;
+      color: var(--ok);
     }
 
     .two-col {
@@ -469,7 +471,7 @@ function renderDashboardHtml(): string {
     .member-profile-item { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); }
     .member-profile-label { margin-bottom: 4px; color: var(--muted); font-size: 0.7rem; }
     .member-profile-value { overflow-wrap: anywhere; font-size: 0.84rem; }
-    .member-profile-value a { color: #8bbcff; }
+    .member-profile-value a { color: var(--compare); }
     .member-profile-section { margin-top: 18px; }
     .member-profile-section h4 { margin: 0 0 9px; font-size: 0.82rem; color: var(--muted); }
     .member-profile-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -477,7 +479,7 @@ function renderDashboardHtml(): string {
     .member-profile-stat-label { margin-bottom: 4px; color: var(--muted); font-size: 0.7rem; }
     .member-profile-stat-value { overflow-wrap: anywhere; font-size: 0.84rem; }
     .member-profile-links { display: flex; flex-wrap: wrap; gap: 8px; }
-    .member-profile-link { display: inline-flex; padding: 8px 11px; color: #8bbcff; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; text-decoration: none; font-size: 0.82rem; }
+    .member-profile-link { display: inline-flex; padding: 8px 11px; color: var(--compare); background: var(--bg); border: 1px solid var(--border); border-radius: 7px; text-decoration: none; font-size: 0.82rem; }
     .member-profile-wide { grid-column: 1 / -1; }
     @media (max-width: 560px) {
       .member-profile-grid { grid-template-columns: 1fr; }
@@ -535,6 +537,9 @@ function renderDashboardHtml(): string {
             <option value="members">Profil member</option>
             <option value="live">Live lintas platform</option>
             <option value="recent">Riwayat dan leaderboard viewers</option>
+            <option value="weekly">Rekap mingguan</option>
+            <option value="records">Rekor live</option>
+            <option value="social">Update sosial member</option>
             <option value="agenda">Jadwal, event, berita, ulang tahun</option>
           </select>
           <select id="jkcPlatform" aria-label="Filter platform">
@@ -697,7 +702,7 @@ function renderDashboardHtml(): string {
         const x = padL + idx * barW + 2;
         const y = padT + chartH - barH;
         const label = String(item.hour).padStart(2, "0");
-        const fill = item.sessionCount > 0 ? "#e02424" : "rgba(255,255,255,0.08)";
+        const fill = item.sessionCount > 0 ? "#f3124a" : "#252b36";
         const text = idx % 3 === 0
           ? '<text x="' + (x + (barW - 4) / 2) + '" y="' + (h - 6) + '" fill="#9aa4b8" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">' + label + '</text>'
           : "";
@@ -744,7 +749,7 @@ function renderDashboardHtml(): string {
         '<line x1="' + padL + '" y1="' + (padT + ch) + '" x2="' + (w - padR) + '" y2="' + (padT + ch) + '" stroke="rgba(255,255,255,0.12)" />' +
         '<text x="4" y="' + (padT + 10) + '" fill="#9aa4b8" font-size="11" font-family="JetBrains Mono, monospace">' + fmtNum(maxV) + "</text>" +
         '<text x="4" y="' + (padT + ch) + '" fill="#9aa4b8" font-size="11" font-family="JetBrains Mono, monospace">0</text>' +
-        '<polyline fill="none" stroke="#e02424" stroke-width="2.2" points="' + points + '" />' +
+        '<polyline fill="none" stroke="#f3124a" stroke-width="2.2" points="' + points + '" />' +
         "</svg>" +
         '<div class="meta-row" style="margin-top:8px;">' +
         "<span>Sampel: " + samples.length + "</span>" +
@@ -811,11 +816,11 @@ function renderDashboardHtml(): string {
     function jkcRows(value) {
       if (Array.isArray(value)) return value;
       if (!value || typeof value !== "object") return [];
-      for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "event", "news", "birthday", "records", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard"]) {
+      for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "event", "news", "birthday", "records", "updates", "posts", "tweets", "stories", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard", "podium"]) {
         const nested = value[key];
         if (Array.isArray(nested)) return nested;
         if (nested && typeof nested === "object") {
-          for (const nestedKey of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "event", "news", "birthday", "records", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard"]) {
+          for (const nestedKey of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "event", "news", "birthday", "records", "updates", "posts", "tweets", "stories", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard", "podium"]) {
             if (Array.isArray(nested[nestedKey])) return nested[nestedKey];
           }
         }
@@ -833,7 +838,8 @@ function renderDashboardHtml(): string {
 
     function jkcMemberName(item) {
       const member = item && (item.member || item.creator || item.member_info);
-      return jkcValue(item, ["name", "member_name", "creator_name"],
+      return jkcValue(item, ["name", "member_name", "creator_name", "member_username", "creator_username"],
+        typeof member === "string" ? member :
         member && jkcValue(member, ["name", "full_name", "member_name"], "Tanpa nama"));
     }
 
@@ -1003,7 +1009,7 @@ function renderDashboardHtml(): string {
       }
 
       generationSelect.innerHTML = '<option value="">Semua generasi</option>';
-      document.getElementById("jkcPlatform").hidden = view !== "live" && view !== "recent";
+      document.getElementById("jkcPlatform").hidden = view !== "live" && view !== "recent" && view !== "social";
       if (view === "live" || view === "recent") {
         const resource = view === "live" ? "live" : "recent";
         const streams = jkcRows(resources[resource]).filter((item) => jkcMatches(item, true));
@@ -1019,12 +1025,13 @@ function renderDashboardHtml(): string {
 
         streams.sort((a, b) => Number(jkcValue(b, ["peak_viewers", "peak_view_count", "peak_viewer_count", "peak_viewer"], 0)) -
           Number(jkcValue(a, ["peak_viewers", "peak_view_count", "peak_viewer_count", "peak_viewer"], 0)));
-        container.innerHTML = jkcTable(["Rank", "Member", "Platform", "Peak viewers", "Durasi", "Gift detail"], streams.map((s, index) => {
+        container.innerHTML = jkcTable(["Rank", "Member", "Platform", "Peak viewers", "Durasi", "Gift detail", "Replay"], streams.map((s, index) => {
           const dataId = jkcValue(s, ["data_id", "dataId", "id", "stream_id", "slug"], "");
           return "<tr><td>" + (index + 1) + "</td><td>" + esc(jkcMemberName(s)) + "</td>" +
             "<td>" + esc(jkcPlatform(s) || "-") + "</td><td>" + fmtNum(jkcValue(s, ["peak_viewers", "peak_view_count", "peak_viewer_count", "peak_viewer"], 0)) + "</td>" +
             "<td>" + esc(jkcValue(s, ["duration", "duration_text"], "-")) + "</td>" +
-            "<td>" + (dataId ? '<button class="btn jkc-detail" type="button" data-id="' + esc(dataId) + '">Lihat gift</button>' : "-") + "</td></tr>";
+            "<td>" + (dataId ? '<button class="btn jkc-detail" type="button" data-id="' + esc(dataId) + '">Lihat gift</button>' : "-") + "</td>" +
+            "<td>" + (dataId ? '<button class="btn jkc-replay" type="button" data-id="' + esc(dataId) + '">Cek replay</button>' : "-") + "</td></tr>";
         }));
         for (const button of container.querySelectorAll(".jkc-detail")) {
           button.addEventListener("click", async () => {
@@ -1053,12 +1060,78 @@ function renderDashboardHtml(): string {
             }
           });
         }
+        for (const button of container.querySelectorAll(".jkc-replay")) {
+          button.addEventListener("click", async () => {
+            button.disabled = true;
+            try {
+              const detail = await fetchDashboardJson("/api/jkt48connect/archive/" + encodeURIComponent(button.dataset.id));
+              const archive = jkcProfileRecord(detail);
+              const recordings = Array.isArray(archive.recordings) ? archive.recordings : [];
+              const recording = archive.recording && typeof archive.recording === "object" ? archive.recording : {};
+              const urls = [...recordings.map((item) => jkcValue(item, ["player_url", "stream_url", "url"], "")), jkcValue(recording, ["stream_url", "player_url", "url"], ""), jkcValue(archive, ["player_url", "replay_url", "stream_url"], "")].filter(jkcIsHttpUrl);
+              const dialog = document.getElementById("sessionDialog");
+              document.getElementById("modalTitle").textContent = jkcValue(archive, ["title", "name"], "Replay siaran");
+              document.getElementById("modalMeta").textContent = "Arsip dari JKT48Connect";
+              document.getElementById("modalChart").innerHTML = "";
+              document.getElementById("modalChatStats").innerHTML = urls.length
+                ? '<div class="member-profile-links">' + urls.map((url, index) => '<a class="member-profile-link" href="' + esc(url) + '" target="_blank" rel="noreferrer">Buka replay ' + (index + 1) + ' ↗</a>').join("") + "</div>"
+                : '<div class="inline-empty">Replay belum tersedia untuk sesi ini.</div>';
+              dialog.showModal();
+            } catch (error) {
+              document.getElementById("jkcStatus").textContent = "Replay gagal dimuat: " + error.message;
+            } finally {
+              button.disabled = false;
+            }
+          });
+        }
+        return;
+      }
+
+      if (view === "social") {
+        const social = resources.social || {};
+        const updates = ["x", "instagram", "tiktok"].flatMap((platform) => jkcRows(social[platform]).map((item) => ({ platform, item })));
+        const shown = updates.filter(({ item }) => jkcMatches(item, true));
+        container.innerHTML = jkcTable(["Platform", "Member", "Update", "Waktu", "Tautan"], shown.map(({ platform, item }) => {
+          const link = jkcValue(item, ["url", "permalink", "post_url", "tweet_url", "link"], "");
+          return "<tr><td>" + esc(platform === "x" ? "X" : platform === "instagram" ? "Instagram" : "TikTok") + "</td>" +
+            "<td>" + esc(jkcMemberName(item)) + "</td><td class=\"truncate\">" + esc(jkcValue(item, ["text", "caption", "title", "description"], "Update baru")) + "</td>" +
+            "<td>" + esc(fmtDate(jkcValue(item, ["created_at", "published_at", "timestamp", "date"], ""))) + "</td>" +
+            "<td>" + (jkcIsHttpUrl(link) ? '<a class=\"member-profile-link\" href=\"' + esc(link) + '\" target=\"_blank\" rel=\"noreferrer\">Buka ↗</a>' : "-") + "</td></tr>";
+        }));
+        return;
+      }
+
+      if (view === "weekly") {
+        const weekly = jkcRows(resources.weekly).filter((item) => jkcMatches(item, false));
+        container.innerHTML = jkcTable(["Rank", "Member", "Platform", "Live", "Durasi", "Viewers", "Gift"], weekly.map((item, index) =>
+          "<tr><td>" + esc(jkcValue(item, ["rank", "position"], index + 1)) + "</td><td>" + esc(jkcMemberName(item)) + "</td>" +
+          "<td>" + esc(jkcPlatform(item) || "-") + "</td><td>" + fmtNum(jkcValue(item, ["total_live", "live_count", "lives", "count"], 0)) + "</td>" +
+          "<td>" + esc(jkcValue(item, ["duration", "total_duration", "duration_text"], "-")) + "</td>" +
+          "<td>" + fmtNum(jkcValue(item, ["viewers", "total_viewers", "peak_viewers", "views"], 0)) + "</td>" +
+          "<td>" + fmtNum(jkcValue(item, ["gift", "total_gift", "gift_total", "total_gold"], 0)) + "</td></tr>"
+        ));
+        return;
+      }
+
+      if (view === "records") {
+        const records = jkcRows(resources.records).filter((item) => jkcMatches(item, false));
+        container.innerHTML = jkcTable(["Member", "Platform", "Peak viewers", "Durasi", "Gift", "Nilai"], records.map((item) =>
+          "<tr><td>" + esc(jkcMemberName(item)) + "</td><td>" + esc(jkcPlatform(item) || "-") + "</td>" +
+          "<td>" + fmtNum(jkcValue(item, ["peak_viewers", "peak_view_count", "viewers", "max_viewers"], 0)) + "</td>" +
+          "<td>" + esc(jkcValue(item, ["duration", "longest_live", "duration_text"], "-")) + "</td>" +
+          "<td>" + fmtNum(jkcValue(item, ["gift_total", "total_gift", "gift_count", "total_gold"], 0)) + "</td>" +
+          "<td>" + esc(jkcValue(item, ["rupiah", "total_rupiah", "value"], "-")) + "</td></tr>"
+        ));
         return;
       }
 
       const agenda = [
         ["Theater", jkcRows(resources.theater)], ["Event", jkcRows(resources.events)],
-        ["Berita", jkcRows(resources.news)], ["Ulang tahun", jkcRows(resources.birthday)]
+        ["Berita", jkcRows(resources.news)], ["Ulang tahun", jkcRows(resources.birthday)],
+        ["Jadwal berikutnya", jkcRows(resources.upcoming && resources.upcoming.next_schedule)],
+        ["Live berikutnya", jkcRows(resources.upcoming && resources.upcoming.next_live)],
+        ["IDN Live Plus", jkcRows(resources.upcoming && resources.upcoming.idnplus)],
+        ["Ulang tahun terdekat", jkcRows(resources.upcoming && resources.upcoming.next_birthday)]
       ].flatMap(([kind, values]) => values.map((item) => ({ kind, item })));
       const filteredAgenda = agenda.filter(({ item }) => jkcMatches(item, false));
       container.innerHTML = jkcTable(["Jenis", "Judul/member", "Tanggal", "Info"], filteredAgenda.map(({ kind, item }) =>
@@ -1281,6 +1354,18 @@ export function createDashboardRequestHandler(
         return;
       }
       void jkt48Connect.getRecentDetail(dataId).then((detail) => sendJson(res, 200, detail)).catch((error) => {
+        sendJson(res, 502, { error: error instanceof Error ? error.message : "JKT48Connect request failed" });
+      });
+      return;
+    }
+
+    if (pathname.startsWith("/api/jkt48connect/archive/")) {
+      const dataId = decodeURIComponent(pathname.slice("/api/jkt48connect/archive/".length));
+      if (!jkt48Connect) {
+        sendJson(res, 503, { error: "Integrasi JKT48Connect belum dikonfigurasi." });
+        return;
+      }
+      void jkt48Connect.getRecentArchive(dataId).then((detail) => sendJson(res, 200, detail)).catch((error) => {
         sendJson(res, 502, { error: error instanceof Error ? error.message : "JKT48Connect request failed" });
       });
       return;

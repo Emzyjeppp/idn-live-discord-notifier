@@ -1,35 +1,51 @@
-type ApiResource = "members" | "live" | "recent" | "theater" | "events" | "news" | "birthday";
+type ApiResource = "members" | "live" | "recent" | "theater" | "events" | "news" | "birthday" | "upcoming" | "social" | "weekly" | "records";
 
 interface CacheEntry {
   value: unknown;
   expiresAt: number;
 }
 
-const RESOURCE_PATHS: Record<ApiResource, string> = {
+const RESOURCE_PATHS: Record<Exclude<ApiResource, "upcoming" | "social">, string> = {
   members: "/api/member?group=jkt48",
   live: "/api/now_live?group=jkt48",
   recent: "/api/recent?page=1&perpage=50&group=jkt48&sort=views&order=-1",
   theater: "/api/theater?page=1&perpage=20&type=show",
   events: "/api/jkt48event?page=1&perpage=20",
   news: "/api/news?page=1&perpage=20",
-  birthday: "/api/birthday?group=jkt48"
+  birthday: "/api/birthday?group=jkt48",
+  weekly: "/api/weekly?type=live&platform=all&format=normal",
+  records: "/api/records"
 };
 
 const RESOURCE_TTLS: Record<ApiResource, number> = {
-  members: 24 * 60 * 60 * 1000,
-  live: 2 * 60 * 60 * 1000,
-  recent: 4 * 60 * 60 * 1000,
-  theater: 6 * 60 * 60 * 1000,
-  events: 6 * 60 * 60 * 1000,
-  news: 6 * 60 * 60 * 1000,
-  birthday: 12 * 60 * 60 * 1000
+  members: 7 * 24 * 60 * 60 * 1000,
+  live: 6 * 60 * 60 * 1000,
+  recent: 24 * 60 * 60 * 1000,
+  theater: 24 * 60 * 60 * 1000,
+  events: 24 * 60 * 60 * 1000,
+  news: 24 * 60 * 60 * 1000,
+  birthday: 24 * 60 * 60 * 1000,
+  upcoming: 12 * 60 * 60 * 1000,
+  social: 12 * 60 * 60 * 1000,
+  weekly: 7 * 24 * 60 * 60 * 1000,
+  records: 7 * 24 * 60 * 60 * 1000
 };
+
+const ALL_RESOURCES: ApiResource[] = [
+  "members", "live", "recent", "theater", "events", "news", "birthday", "upcoming", "social", "weekly", "records"
+];
 
 export interface Jkt48ConnectSnapshot {
   enabled: boolean;
   fetchedAt: string | null;
   resources: Partial<Record<ApiResource, unknown>>;
   errors: Partial<Record<ApiResource, string>>;
+}
+
+export interface Jkt48ConnectPodiumEntry {
+  name: string;
+  totalGold: number | null;
+  rupiah: number | null;
 }
 
 export class Jkt48ConnectService {
@@ -54,12 +70,12 @@ export class Jkt48ConnectService {
     const resources: Jkt48ConnectSnapshot["resources"] = {};
     const errors: Jkt48ConnectSnapshot["errors"] = {};
     let requestCount = 0;
-    for (const resource of Object.keys(RESOURCE_PATHS) as ApiResource[]) {
+    for (const resource of ALL_RESOURCES) {
       try {
         if (requestCount > 0) await new Promise((resolve) => setTimeout(resolve, 300));
         requestCount += 1;
         const value = await this.getResource(resource);
-        resources[resource] = resource === "members" || resource === "live" || resource === "recent"
+        resources[resource] = ["members", "live", "recent", "social"].includes(resource)
           ? this.filterToTargets(value)
           : value;
       } catch (error) {
@@ -85,6 +101,58 @@ export class Jkt48ConnectService {
     const value = await this.request(`/api/recent/${encodeURIComponent(dataId)}/gifts?perpage=100`);
     this.cache.set(cacheKey, { value, expiresAt: Date.now() + RESOURCE_TTLS.recent });
     return value;
+  }
+
+  async getRecentArchive(dataId: string): Promise<unknown> {
+    if (!this.isEnabled()) throw new Error("JKT48CONNECT_API_KEY belum diatur di environment server.");
+    if (!/^[a-zA-Z0-9_-]{1,120}$/.test(dataId)) throw new Error("ID siaran tidak valid.");
+    const cacheKey = `recent-archive:${dataId}`;
+    const cached = this.getCached(cacheKey);
+    if (cached !== undefined) return cached;
+    const value = await this.request(`/api/recent/${encodeURIComponent(dataId)}`);
+    this.cache.set(cacheKey, { value, expiresAt: Date.now() + RESOURCE_TTLS.recent });
+    return value;
+  }
+
+  async getPodium(dataId: string, platform: "idn" | "showroom" = "idn"): Promise<unknown> {
+    if (!this.isEnabled()) throw new Error("JKT48CONNECT_API_KEY belum diatur di environment server.");
+    if (!/^[a-zA-Z0-9_-]{1,120}$/.test(dataId)) throw new Error("ID siaran tidak valid.");
+    const cacheKey = `podium:${platform}:${dataId}`;
+    const cached = this.getCached(cacheKey);
+    if (cached !== undefined) return cached;
+    const value = await this.request(`/api/podium/${encodeURIComponent(dataId)}?type=${platform}&limit=10`);
+    this.cache.set(cacheKey, { value, expiresAt: Date.now() + RESOURCE_TTLS.recent });
+    return value;
+  }
+
+  async getPodiumEntries(dataId: string, platform: "idn" | "showroom" = "idn"): Promise<Jkt48ConnectPodiumEntry[]> {
+    const payload = await this.getPodium(dataId, platform);
+    const rows = this.toRows(payload);
+    return rows.flatMap((value) => {
+      if (!value || typeof value !== "object") return [];
+      const item = value as Record<string, unknown>;
+      const user = item.user && typeof item.user === "object" ? item.user as Record<string, unknown> : {};
+      const name = this.getString(item, ["name", "username", "nickname", "sender_name", "gifter_name"]) ||
+        this.getString(user, ["name", "username", "nickname"]);
+      if (!name) return [];
+      const numeric = (keys: string[]) => {
+        for (const key of keys) {
+          const number = Number(item[key]);
+          if (Number.isFinite(number) && number >= 0) return number;
+        }
+        return null;
+      };
+      return [{
+        name,
+        totalGold: numeric(["total_gold", "gold", "gift_total", "total_gift"]),
+        rupiah: numeric(["rupiah", "total_rupiah", "idr", "estimated_rupiah"])
+      }];
+    }).slice(0, 10);
+  }
+
+  async getAutomationData(): Promise<{ social: unknown; upcoming: unknown }> {
+    const [social, upcoming] = await Promise.all([this.getResource("social"), this.getResource("upcoming")]);
+    return { social, upcoming };
   }
 
   async getMemberDetail(memberId: string): Promise<unknown> {
@@ -145,11 +213,40 @@ export class Jkt48ConnectService {
   private async getResource(resource: ApiResource): Promise<unknown> {
     const cached = this.getCached(resource);
     if (cached !== undefined) return cached;
-    const value = resource === "live"
-      ? await this.getLiveResources()
-      : await this.request(RESOURCE_PATHS[resource]);
+    let value: unknown;
+    if (resource === "live") value = await this.getLiveResources();
+    else if (resource === "upcoming") value = await this.getUpcomingResources();
+    else if (resource === "social") value = await this.getSocialResources();
+    else value = await this.request(RESOURCE_PATHS[resource]);
     this.cache.set(resource, { value, expiresAt: Date.now() + RESOURCE_TTLS[resource] });
     return value;
+  }
+
+  private async getUpcomingResources(): Promise<Record<string, unknown>> {
+    const paths = {
+      next_live: "/api/next_live",
+      idnplus: "/api/idnplus?n=20",
+      next_schedule: "/api/next_schedule",
+      next_birthday: "/api/next_birthday?group=jkt48"
+    } as const;
+    const entries = await Promise.all(Object.entries(paths).map(async ([key, path]) => {
+      try { return [key, await this.request(path)] as const; }
+      catch (error) { return [key, { error: error instanceof Error ? error.message : "Request gagal" }] as const; }
+    }));
+    return Object.fromEntries(entries);
+  }
+
+  private async getSocialResources(): Promise<Record<string, unknown>> {
+    const paths = {
+      x: "/api/x/updates",
+      instagram: "/api/instagram/updates?after=0&limit=25",
+      tiktok: "/api/tiktok/updates?after=0&limit=25"
+    } as const;
+    const entries = await Promise.all(Object.entries(paths).map(async ([key, path]) => {
+      try { return [key, await this.request(path)] as const; }
+      catch (error) { return [key, { error: error instanceof Error ? error.message : "Request gagal" }] as const; }
+    }));
+    return Object.fromEntries(entries);
   }
 
   private async getLiveResources(): Promise<unknown[]> {
@@ -169,8 +266,12 @@ export class Jkt48ConnectService {
     if (Array.isArray(value)) return value;
     if (!value || typeof value !== "object") return [];
     const object = value as Record<string, unknown>;
-    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "news", "birthday", "records"]) {
+    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "news", "birthday", "records", "updates", "posts", "tweets", "stories", "podium", "leaderboard", "top_gifters"]) {
       if (Array.isArray(object[key])) return object[key] as unknown[];
+      if (object[key] && typeof object[key] === "object") {
+        const nestedRows = this.toRows(object[key]);
+        if (nestedRows.length > 0) return nestedRows;
+      }
     }
     return [];
   }
@@ -219,15 +320,24 @@ export class Jkt48ConnectService {
     if (!value || typeof value !== "object") return value;
 
     const object = value as Record<string, unknown>;
-    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "news", "birthday", "records"]) {
+    let changed = false;
+    const filteredObject: Record<string, unknown> = { ...object };
+    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "news", "birthday", "records", "updates", "posts", "tweets", "stories", "x", "instagram", "tiktok"]) {
       const nested = object[key];
-      if (Array.isArray(nested)) return { ...object, [key]: nested.filter((item) => this.matchesTarget(item)) };
+      if (Array.isArray(nested)) {
+        filteredObject[key] = nested.filter((item) => this.matchesTarget(item));
+        changed = true;
+        continue;
+      }
       if (nested && typeof nested === "object") {
         const filtered = this.filterToTargets(nested);
-        if (filtered !== nested) return { ...object, [key]: filtered };
+        if (filtered !== nested) {
+          filteredObject[key] = filtered;
+          changed = true;
+        }
       }
     }
-    return value;
+    return changed ? filteredObject : value;
   }
 
   private matchesTarget(value: unknown): boolean {
@@ -235,7 +345,8 @@ export class Jkt48ConnectService {
     const item = value as Record<string, unknown>;
     const identities = [
       item.username, item.slug, item.url, item.handle, item.nickname,
-      item.member_username, item.creator_username, item.name, item.member_name, item.creator_name
+      item.member_username, item.creator_username, item.name, item.member_name, item.creator_name,
+      typeof item.member === "string" ? item.member : undefined
     ];
     if (Array.isArray(item.nicknames)) identities.push(...item.nicknames);
     for (const nestedKey of ["member", "creator", "member_info", "user"]) {

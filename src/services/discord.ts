@@ -1,4 +1,5 @@
 import type { DiscordEmbed, DiscordWebhookPayload, IDNLivestream, LiveSessionRecord } from "../types.js";
+import type { Jkt48ConnectPodiumEntry } from "./jkt48connect.js";
 
 const IDN_BRAND_COLOR = 14689316; // #E02424 (IDN Red)
 const IDN_ENDED_COLOR = 7419530; // #71368A (Summary Purple)
@@ -131,7 +132,7 @@ export function buildLiveEmbed(stream: IDNLivestream): DiscordEmbed {
   return embed;
 }
 
-export function buildEndLiveEmbed(session: LiveSessionRecord): DiscordEmbed {
+export function buildEndLiveEmbed(session: LiveSessionRecord, podium: Jkt48ConnectPodiumEntry[] = []): DiscordEmbed {
   const profileUrl = `https://www.idn.app/${session.creatorUsername}`;
   const endSource = session.endedDetectedAt || session.endAt || new Date().toISOString();
   const displayName = session.creatorName || session.creatorUsername;
@@ -193,6 +194,19 @@ export function buildEndLiveEmbed(session: LiveSessionRecord): DiscordEmbed {
           return `${prefix} ${gifter.name} \u2014 ${gifter.totalGold.toLocaleString("id-ID")}G`;
         })
         .join("\n"),
+      inline: false
+    });
+  }
+
+  if (podium.length > 0) {
+    fields.push({
+      name: "Top supporter dari JKT48Connect",
+      value: podium.slice(0, 5).map((entry, index) => {
+        const amount = entry.rupiah != null
+          ? `Rp${entry.rupiah.toLocaleString("id-ID")}`
+          : entry.totalGold != null ? `${entry.totalGold.toLocaleString("id-ID")}G` : "kontribusi tercatat";
+        return `${index + 1}. ${entry.name} — ${amount}`;
+      }).join("\n"),
       inline: false
     });
   }
@@ -274,9 +288,10 @@ export async function sendDiscordWebhook(
 
 export async function sendDiscordEndLiveWebhook(
   webhookUrl: string,
-  session: LiveSessionRecord
+  session: LiveSessionRecord,
+  podium: Jkt48ConnectPodiumEntry[] = []
 ): Promise<boolean> {
-  const embed = buildEndLiveEmbed(session);
+  const embed = buildEndLiveEmbed(session, podium);
 
   const payload: DiscordWebhookPayload = {
     username: "IDN Live Notifier",
@@ -289,4 +304,12 @@ export async function sendDiscordEndLiveWebhook(
     payload,
     `Ringkasan end-live terkirim: ${session.creatorName} (${formatDuration(session.durationSeconds)})`
   );
+}
+
+export async function sendDiscordAnnouncement(webhookUrl: string, embed: DiscordEmbed, logLabel: string): Promise<boolean> {
+  return postDiscordWebhookPayload(webhookUrl, {
+    username: "IDN Live Notifier",
+    avatar_url: "https://www.idn.app/favicon.ico",
+    embeds: [embed]
+  }, logLabel);
 }

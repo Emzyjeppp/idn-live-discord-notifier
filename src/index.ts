@@ -1,7 +1,9 @@
 import { loadConfig } from "./config.js";
 import { startCloudflareTunnel } from "./services/cloudflare-tunnel.js";
 import { startDashboardServer } from "./services/dashboard.js";
-import { Jkt48ConnectService } from "./services/jkt48connect.js";
+import { Jkt48ConnectService, type Jkt48ConnectPodiumEntry } from "./services/jkt48connect.js";
+import { Jkt48ConnectAutomation } from "./services/jkt48connect-automation.js";
+import { sendDiscordEndLiveWebhook } from "./services/discord.js";
 import { NotifierCoordinator } from "./services/notifier.js";
 import { TrackerStorage } from "./services/storage.js";
 
@@ -30,11 +32,30 @@ async function main() {
   console.log(`[Info] SQLite tracker database: ${config.dbPath}`);
 
   const storage = new TrackerStorage(config.dbPath);
-  const coordinator = new NotifierCoordinator(storage);
   const jkt48Connect = config.jkt48ConnectApiKey
     ? new Jkt48ConnectService(config.jkt48ConnectApiKey, config.targetStreamers)
     : undefined;
+  const automation = jkt48Connect && config.webhookUrl
+    ? new Jkt48ConnectAutomation(jkt48Connect, config.webhookUrl, config.dbPath)
+    : undefined;
+  const coordinator = new NotifierCoordinator(storage, {
+    notifyEnd: async (webhookUrl, session) => {
+      let podium: Jkt48ConnectPodiumEntry[] = [];
+      if (jkt48Connect) {
+        try {
+          podium = await jkt48Connect.getPodiumEntries(session.slug, "idn");
+        } catch (error) {
+          console.warn("[JKT48Connect] Podium tidak tersedia untuk ringkasan ini:", error instanceof Error ? error.message : "Request gagal");
+        }
+      }
+      return sendDiscordEndLiveWebhook(webhookUrl, session, podium);
+    }
+  });
   console.log(`[Info] Integrasi JKT48Connect: ${jkt48Connect ? "aktif" : "nonaktif (API key belum diatur)"}.`);
+  if (automation) {
+    automation.start();
+    console.log("[Info] Feed sosial dan pengingat JKT48Connect aktif (cache/deduplikasi persisten).");
+  }
   const dashboardServer = config.dashboardEnabled ? startDashboardServer(storage, config, jkt48Connect) : null;
 
   console.log("[Info] Memulai pemeriksaan awal...");
@@ -48,6 +69,7 @@ async function main() {
     console.log("\n[Info] Menerima sinyal berhenti, menutup layanan...");
     clearInterval(interval);
     coordinator.stop();
+    automation?.stop();
     if (dashboardServer) {
       dashboardServer.close();
     }
