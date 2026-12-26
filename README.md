@@ -1,60 +1,112 @@
-# IDN Live Discord Notifier & Analytics
+# IDN Live Notifier & Analytics
 
-Polls the IDN Live GraphQL API (`https://api.idn.app/graphql`), sends start-live and end-live summary Discord webhook embeds, records session/viewer/follower history into local SQLite (`node:sqlite`), and serves a built-in Analytics Dashboard (`node:http`).
+Notifier dan dashboard untuk streamer IDN Live. Aplikasi memantau siaran lewat GraphQL IDN, mengirim notifikasi Discord, lalu menyimpan sesi dan sampel penonton ke SQLite.
 
-## Requirements
+## Fitur
 
-- Node.js 24+ (uses built-in `fetch`, `node:sqlite`, `node:http`, and `node:test`)
-- A Discord channel webhook URL (optional if running as local analytics tracker only)
+- Notifikasi Discord saat siaran mulai, dengan avatar, cover, tautan siaran, dan mention role opsional.
+- Ringkasan saat siaran selesai, berisi durasi, peak dan rata-rata viewers, komentar, gift, gold, top gift, top gifter, serta podium JKT48Connect jika tersedia.
+- Dashboard lokal untuk siaran aktif, riwayat dan kurva viewers, performa creator, aktivitas harian, serta rekap komentar dan gift.
+- Integrasi JKT48Connect untuk profil member, live lintas platform, riwayat, rekor, update sosial, jadwal, theater, event, berita, ulang tahun, dan replay jika disediakan API.
+- Tema dashboard gelap dengan aksen pink. Grafik membedakan jumlah sesi dan rata-rata viewers.
+- Cloudflare Tunnel opsional untuk mengakses dashboard melalui hostname publik.
 
-## Setup
+## Persyaratan
+
+- Node.js 24 atau lebih baru
+- URL Discord Webhook jika ingin mengirim notifikasi
+- API key JKT48Connect opsional untuk data tambahan
+
+## Menjalankan lokal
 
 ```bash
 git clone https://github.com/Emzyjeppp/idn-live-discord-notifier.git
 cd idn-live-discord-notifier
 npm install
 cp .env.example .env
+npm start
 ```
 
-Set `DISCORD_WEBHOOK_URL` in `.env` if you want Discord notifications.
+Di PowerShell, gunakan `Copy-Item .env.example .env` untuk menyalin file konfigurasi. Isi nilai rahasia di `.env`; jangan commit atau membagikan file tersebut.
 
-## Configuration
+Dashboard lokal secara default tersedia di `http://127.0.0.1:3000`.
 
-Configured via `.env` (with `config.json` as fallback).
+## Konfigurasi
 
-| Variable | Default | Description |
+Environment variable mengesampingkan nilai di `config.json`. `TARGET_STREAMERS` digabung dengan daftar `targetStreamers` dari `config.json`.
+
+| Variabel | Default | Kegunaan |
 | --- | --- | --- |
-| `DISCORD_WEBHOOK_URL` | `""` | Discord webhook URL (simulates notification logs if empty) |
-| `POLL_INTERVAL_SECONDS` | `60` | Poll interval in seconds (minimum `10`) |
-| `TARGET_STREAMERS` | `""` | Comma-separated usernames; empty monitors all live streams |
-| `MENTION_ROLE` | `""` | Role ID, `@everyone`, or `@here` |
-| `NOTIFY_ON_END` | `true` | Send end-live session summary embed (duration, peak/avg viewers) |
-| `DB_PATH` | `./data/idn-tracker.db` | SQLite database file path |
-| `DASHBOARD_ENABLED` | `true` | Enable built-in Analytics Dashboard web server |
-| `DASHBOARD_HOST` | `127.0.0.1` (or `0.0.0.0` if `PORT` is set) | Bind host for dashboard HTTP server |
-| `DASHBOARD_PORT` | `3000` (falls back to `PORT`) | Port for dashboard HTTP server |
-| `PROFILE_SYNC_MINUTES` | `60` | Interval in minutes for creator follower snapshot sync |
-| `JKT48CONNECT_API_KEY` | `""` | Optional server-side key for JKT48Connect dashboard data; never expose it in browser code or commit it |
-| `CLOUDFLARED_TUNNEL_TOKEN` | `""` | Optional remotely-managed Cloudflare Tunnel token; when set, the app downloads and starts the Linux connector beside the bot |
+| `DISCORD_WEBHOOK_URL` | kosong | URL Webhook tujuan Discord |
+| `POLL_INTERVAL_SECONDS` | `60` | Jarak polling; nilai minimum 10 detik |
+| `TARGET_STREAMERS` | kosong | Username dipisahkan koma; kosong berarti pantau semua siaran |
+| `MENTION_ROLE` | kosong | ID role Discord, `@everyone`, atau `@here` saat live mulai |
+| `NOTIFY_ON_END` | `true` | Kirim ringkasan saat siaran selesai |
+| `DB_PATH` | `./data/idn-tracker.db` | Lokasi database SQLite |
+| `DASHBOARD_ENABLED` | `true` | Aktifkan dashboard HTTP |
+| `DASHBOARD_HOST` | `127.0.0.1` lokal; `0.0.0.0` di cloud | Alamat bind dashboard |
+| `DASHBOARD_PORT` | `3000`, fallback ke `PORT` | Port dashboard |
+| `PROFILE_SYNC_MINUTES` | `60` | Jarak sinkronisasi follower creator |
+| `JKT48CONNECT_API_KEY` | kosong | API key untuk data tambahan JKT48Connect; hanya dibaca server |
+| `CLOUDFLARED_TUNNEL_TOKEN` | kosong | Token tunnel Cloudflare opsional; hanya dibaca server |
 
-`TARGET_STREAMERS` merges with `targetStreamers` in `config.json`. Environment variables override `config.json` values.
+Contoh daftar target:
 
-For JKT48Connect Cloud, leave the panel's **Perintah start** on automatic and store the Cloudflare Tunnel token in the server's private `app/.env` as `CLOUDFLARED_TUNNEL_TOKEN`. On Linux, the app downloads the official standalone `cloudflared` binary into the directory containing the SQLite database and starts it alongside the bot. Cloudflare's published application route should target `http://localhost:<PORT>` (currently port `30000`). Never commit or share the tunnel token. The built-in dashboard does not provide login authentication; protect the public hostname with Cloudflare Access before sharing it.
+```dotenv
+TARGET_STREAMERS=jkt48_carissa,jkt48_lana,jkt48_maxine,jkt48_ralyne
+```
 
-When `JKT48CONNECT_API_KEY` is configured, the dashboard adds member profiles and social links, cross-platform live streams, recent-live rankings and gift details, weekly recaps, social updates, upcoming live/theater schedules, birthday/event/news data, and on-demand replay links when the API provides a recording. End-live Discord recaps can include JKT48Connect's podium alongside the app's local viewer and chat/gift statistics. New social updates and schedule/birthday reminders can also be sent to Discord; the first social sync only seeds old posts, then later updates are deduplicated in `data/jkt48connect-notifier-state.json`.
+## JKT48Connect Cloud dan Cloudflare Tunnel
 
-JKT48Connect requests stay server-side and use in-memory cache windows to limit API usage: member profiles and records weekly, live data every 6 hours, recent and general agenda daily, upcoming schedules every 12 hours, social updates every 12 hours, and weekly recap every 7 days. Member profile details are cached for 7 days; gift, replay, and podium lookups are cached for 24 hours. The dashboard's local IDN live tracker remains the source for start-live notifications and session history.
+Untuk server JKT48Connect Cloud, biarkan **Perintah start** otomatis. Isi `app/.env` dengan konfigurasi dashboard, API key, dan token tunnel. Contoh port panel saat ini:
 
-## Run
+```dotenv
+DASHBOARD_ENABLED=true
+DASHBOARD_HOST=0.0.0.0
+DASHBOARD_PORT=30000
+CLOUDFLARED_TUNNEL_TOKEN=isi_token_tunnel_di_environment_server
+```
+
+Saat token tersedia di Linux, aplikasi mengunduh binary resmi `cloudflared` ke direktori database, menjalankan tunnel sebagai proses pendamping, dan mencoba menjalankannya kembali jika connector berhenti. Tidak diperlukan `systemd` di container.
+
+Di Cloudflare Zero Trust, tambahkan **Published application route** untuk hostname, misalnya `live.emjixd.my.id`, dengan service URL `http://localhost:30000`. Cloudflare membuat record DNS tunnel. Pastikan nameserver domain memakai nameserver Cloudflare dan tidak ada record lain yang bertabrakan untuk hostname tersebut.
+
+Dashboard tidak memiliki login bawaan. Sebelum membagikan alamat publik, batasi akses menggunakan Cloudflare Access.
+
+## Data JKT48Connect
+
+API key dikirim dari server; tidak dimasukkan ke HTML atau browser. Data JKT48Connect adalah tambahan. Tracker IDN dan SQLite lokal tetap menjadi sumber riwayat siaran, viewers, komentar, dan gift aplikasi.
+
+Dashboard menyajikan data profil dan tautan sosial member, live lintas platform, riwayat, rekor, update sosial, agenda, serta replay jika API menyediakan rekamannya. Cache di memori mengurangi pemakaian kuota: profil dan rekor 7 hari, live 6 jam, riwayat dan agenda 24 jam, jadwal serta sosial 12 jam, dan podium/replay/gift 24 jam. Sinkron sosial pertama hanya menyimpan ID posting lama; update baru berikutnya dikirim sekali. Pengingat jadwal dan ulang tahun memakai deduplikasi lokal di `data/jkt48connect-notifier-state.json`.
+
+**Batasan saat ini:** endpoint rekap mingguan membalas HTTP 401 pada integrasi aktif. Tab rekap menampilkan pesan akses ditolak; data lain tetap dimuat. Endpoint ini perlu diizinkan oleh API JKT48Connect agar rekap mingguan bisa digunakan.
+
+Statistik komentar dan gift hanya tersedia untuk sesi yang berhasil dilacak. Untuk database lama, jumlah gift dapat diisi dari tabel statistik gift yang sudah tersimpan; sesi tanpa data chat tetap menampilkan nilai kosong.
+
+## Tema dashboard
+
+| Peran | Warna |
+| --- | --- |
+| Latar | `#0B0D12` |
+| Panel | `#151922` |
+| Garis | `#252B36` |
+| Teks | `#F4F6FA` |
+| Teks sekunder | `#A7B0C0` |
+| Aksen live dan aksi | `#F3124A` |
+| Pertumbuhan positif | `#22C55E` |
+| Peringatan | `#F59E0B` |
+| Pembanding grafik | `#3B82F6` |
+
+## Perintah
 
 ```bash
 npm run check       # TypeScript type check
-npm test            # Run automated unit and integration tests
-npm run build       # Compile TypeScript to dist/
-npm run test:once   # Run a single live poll cycle
-npm start           # Start polling loop and analytics dashboard (http://127.0.0.1:3000)
+npm run build       # Compile ke dist/
+npm test            # Unit dan integration tests
+npm run test:once   # Satu siklus poll
+npm start           # Polling dan dashboard
 ```
 
-## License
+## Lisensi
 
 MIT
