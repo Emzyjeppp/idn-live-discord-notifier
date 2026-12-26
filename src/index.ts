@@ -1,4 +1,5 @@
 import { loadConfig } from "./config.js";
+import { startCloudflareTunnel } from "./services/cloudflare-tunnel.js";
 import { startDashboardServer } from "./services/dashboard.js";
 import { NotifierCoordinator } from "./services/notifier.js";
 import { TrackerStorage } from "./services/storage.js";
@@ -9,6 +10,7 @@ async function main() {
   console.log("==========================================");
 
   const config = loadConfig();
+  const stopCloudflareTunnel = await startCloudflareTunnel(config.dbPath);
 
   if (!config.webhookUrl) {
     console.warn("[Peringatan] DISCORD_WEBHOOK_URL belum diatur di file .env");
@@ -44,6 +46,7 @@ async function main() {
     if (dashboardServer) {
       dashboardServer.close();
     }
+    stopCloudflareTunnel();
     storage.close();
     process.exit(0);
   };
