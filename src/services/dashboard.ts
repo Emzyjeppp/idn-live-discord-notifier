@@ -896,23 +896,36 @@ function renderDashboardHtml(): string {
       ));
     }
 
+    async function fetchDashboardJson(path, timeoutMs = 10000) {
+      const response = await fetch(path, { signal: AbortSignal.timeout(timeoutMs) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "HTTP " + response.status);
+      return payload;
+    }
+
     async function loadJkt48Connect() {
       try {
-        const response = await fetch("/api/jkt48connect");
-        if (!response.ok) throw new Error("Gagal mengambil data JKT48Connect");
-        renderJkc(await response.json());
+        renderJkc(await fetchDashboardJson("/api/jkt48connect", 12000));
       } catch (error) {
-        document.getElementById("jkcStatus").textContent = error.message;
+        document.getElementById("jkcStatus").textContent = "Data JKT48Connect gagal dimuat: " + error.message;
+        document.getElementById("jkcContainer").innerHTML =
+          '<div class="inline-empty">Data riwayat dan statistik lokal tetap tersedia. Coba Muat Ulang untuk mengambil data tambahan lagi.</div>';
       }
     }
 
+    let refreshInProgress = false;
     async function refreshAll() {
-      const [overviewRes, analyticsRes] = await Promise.all([
-        fetch("/api/overview"),
-        fetch("/api/analytics")
+      if (refreshInProgress) return;
+      refreshInProgress = true;
+      const refreshButton = document.getElementById("refreshBtn");
+      const lastUpdated = document.getElementById("lastUpdated");
+      refreshButton.disabled = true;
+      lastUpdated.textContent = "Memuat data lokal...";
+      try {
+      const [overview, analytics] = await Promise.all([
+        fetchDashboardJson("/api/overview"),
+        fetchDashboardJson("/api/analytics")
       ]);
-      const overview = await overviewRes.json();
-      const analytics = await analyticsRes.json();
 
       const sum = overview.summary;
       const metrics = [
@@ -995,9 +1008,14 @@ function renderDashboardHtml(): string {
       }
 
       await loadSessions();
-      await loadJkt48Connect();
-      document.getElementById("lastUpdated").textContent =
-        "Diperbarui " + new Date().toLocaleTimeString("id-ID");
+      lastUpdated.textContent = "Diperbarui " + new Date().toLocaleTimeString("id-ID");
+      void loadJkt48Connect();
+      } catch (error) {
+        lastUpdated.textContent = "Gagal memuat data lokal: " + error.message;
+      } finally {
+        refreshInProgress = false;
+        refreshButton.disabled = false;
+      }
     }
 
     document.getElementById("refreshBtn").addEventListener("click", refreshAll);
