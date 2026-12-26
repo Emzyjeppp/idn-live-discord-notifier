@@ -746,11 +746,11 @@ function renderDashboardHtml(): string {
     function jkcRows(value) {
       if (Array.isArray(value)) return value;
       if (!value || typeof value !== "object") return [];
-      for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "theater", "events", "event", "news", "birthday", "records", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard"]) {
+      for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "event", "news", "birthday", "records", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard"]) {
         const nested = value[key];
         if (Array.isArray(nested)) return nested;
         if (nested && typeof nested === "object") {
-          for (const nestedKey of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "theater", "events", "event", "news", "birthday", "records", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard"]) {
+          for (const nestedKey of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "event", "news", "birthday", "records", "top_gifters", "gifters", "gifts", "top_gifts", "leaderboard"]) {
             if (Array.isArray(nested[nestedKey])) return nested[nestedKey];
           }
         }

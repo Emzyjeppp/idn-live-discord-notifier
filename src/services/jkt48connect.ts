@@ -112,7 +112,7 @@ export class Jkt48ConnectService {
     if (Array.isArray(value)) return value;
     if (!value || typeof value !== "object") return [];
     const object = value as Record<string, unknown>;
-    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "theater", "events", "news", "birthday", "records"]) {
+    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "news", "birthday", "records"]) {
       if (Array.isArray(object[key])) return object[key] as unknown[];
     }
     return [];
@@ -124,7 +124,7 @@ export class Jkt48ConnectService {
     if (!value || typeof value !== "object") return value;
 
     const object = value as Record<string, unknown>;
-    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "theater", "events", "news", "birthday", "records"]) {
+    for (const key of ["data", "items", "results", "members", "streams", "live", "now_live", "idn_lives", "recent", "recents", "theater", "events", "news", "birthday", "records"]) {
       const nested = object[key];
       if (Array.isArray(nested)) return { ...object, [key]: nested.filter((item) => this.matchesTarget(item)) };
       if (nested && typeof nested === "object") {
@@ -139,15 +139,22 @@ export class Jkt48ConnectService {
     if (!value || typeof value !== "object") return false;
     const item = value as Record<string, unknown>;
     const identities = [
-      item.username, item.slug, item.handle, item.member_username, item.creator_username,
-      item.name, item.member_name, item.creator_name
+      item.username, item.slug, item.url, item.handle, item.nickname,
+      item.member_username, item.creator_username, item.name, item.member_name, item.creator_name
     ];
+    if (Array.isArray(item.nicknames)) identities.push(...item.nicknames);
     for (const nestedKey of ["member", "creator", "member_info", "user"]) {
       const nested = item[nestedKey];
       if (nested && typeof nested === "object") {
         const profile = nested as Record<string, unknown>;
-        identities.push(profile.username, profile.slug, profile.handle, profile.name, profile.full_name);
+        identities.push(profile.username, profile.slug, profile.url, profile.handle, profile.nickname, profile.name, profile.full_name);
+        if (Array.isArray(profile.nicknames)) identities.push(...profile.nicknames);
       }
+    }
+    const idn = item.idn;
+    if (idn && typeof idn === "object") {
+      const profile = idn as Record<string, unknown>;
+      identities.push(profile.username, profile.slug);
     }
     return identities.some((identity) => {
       if (typeof identity !== "string") return false;
